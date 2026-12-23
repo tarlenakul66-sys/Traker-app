@@ -41,6 +41,45 @@ jobs:
       - name: Verify active Gradle version
         run: gradle --version
 
+      - name: Ensure Android SDK Platform 37 & Build-Tools
+        run: |
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_DIR}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_DIR}" >> "$GITHUB_ENV"
+          SDKMANAGER="${SDK_DIR}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
+            if [ ! -d "${SDK_DIR}/platforms/android-37.0" ] && [ ! -d "${SDK_DIR}/platforms/android-37" ]; then
+              "$SDKMANAGER" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" || \
+              "$SDKMANAGER" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-37" "build-tools;37.0.0"
+            fi
+            if [ ! -d "${SDK_DIR}/build-tools/37.0.0" ]; then
+              "$SDKMANAGER" --sdk_root="$SDK_DIR" "build-tools;37.0.0" || true
+            fi
+          fi
+          if [ -d "${SDK_DIR}/platforms/android-37.0" ] && [ ! -e "${SDK_DIR}/platforms/android-37" ]; then
+            ln -s "${SDK_DIR}/platforms/android-37.0" "${SDK_DIR}/platforms/android-37"
+            echo "Linked android-37 -> android-37.0"
+          elif [ -d "${SDK_DIR}/platforms/android-37" ] && [ ! -e "${SDK_DIR}/platforms/android-37.0" ]; then
+            ln -s "${SDK_DIR}/platforms/android-37" "${SDK_DIR}/platforms/android-37.0"
+            echo "Linked android-37.0 -> android-37"
+          fi
+          echo "Installed platforms:"
+          ls -1 "${SDK_DIR}/platforms" || true
+          echo "Installed build-tools:"
+          ls -1 "${SDK_DIR}/build-tools" || true
+
+      - name: Check Firebase config files
+        run: |
+          if [ -f app/google-services.json ]; then
+            echo "Found app/google-services.json"
+          else
+            echo "::warning::app/google-services.json is missing; continuing with googleServices passthrough."
+          fi
+
       - name: Create temporary debug keystore
         run: |
           if [ ! -f debug.keystore ]; then
