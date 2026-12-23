@@ -1,0 +1,107 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user's profile and personalization preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "email": { "type": "string", "description": "User email address (private to owner)." },
+        "language": { "type": "string", "enum": ["EN", "HI", "MR"], "description": "Selected UI language." },
+        "themeMode": { "type": "string", "enum": ["SYSTEM", "LIGHT", "DARK"], "description": "Selected theme preference." },
+        "monthlyBudgetInr": { "type": "number", "description": "Target monthly budget in INR." },
+        "defaultPriority": { "type": "string", "enum": ["BALANCED", "VALUE", "PERFORMANCE", "RUNNING_COST"], "description": "Default comparison weighting focus." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "displayName", "email", "language", "themeMode", "monthlyBudgetInr", "defaultPriority", "createdAt", "updatedAt"]
+    },
+    "SavedComparison": {
+      "title": "SavedComparison",
+      "description": "Saved multi-option comparison snapshot with user priority weights.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "templateId": { "type": "string", "description": "Comparison template or custom identifier." },
+        "title": { "type": "string", "description": "Comparison title." },
+        "categoryId": { "type": "string", "description": "Category ID." },
+        "winnerName": { "type": "string", "description": "Highest-scoring option under user weights." },
+        "winnerScore": { "type": "number", "description": "Decision score out of 100." },
+        "optionNames": { "type": "array", "description": "Names of compared options (1-6)." },
+        "weightsSummary": { "type": "string", "description": "Summary of priority weights used." },
+        "notes": { "type": "string", "description": "Optional personal notes." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Update server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "templateId", "title", "categoryId", "winnerName", "winnerScore", "optionNames", "weightsSummary", "createdAt", "updatedAt"]
+    },
+    "DecisionHistoryEntry": {
+      "title": "DecisionHistoryEntry",
+      "description": "Chronological record of comparisons, calculator runs, and AI advice saved by the user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "entryType": { "type": "string", "enum": ["COMPARISON", "CALCULATOR", "AI_DECISION"], "description": "Type of decision entry." },
+        "title": { "type": "string", "description": "Short entry headline." },
+        "summary": { "type": "string", "description": "Key takeaway or calculation result." },
+        "categoryId": { "type": "string", "description": "Category ID." },
+        "detailKey": { "type": "string", "description": "Optional route/preset key to reopen." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "entryType", "title", "summary", "categoryId", "createdAt"]
+    },
+    "FavoriteOption": {
+      "title": "FavoriteOption",
+      "description": "Bookmarked product or option favorited by the user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "optionKey": { "type": "string", "description": "Stable option identifier." },
+        "name": { "type": "string", "description": "Option name." },
+        "categoryId": { "type": "string", "description": "Category ID." },
+        "priceInr": { "type": "number", "description": "Price in INR." },
+        "sourceLabel": { "type": "string", "description": "Data provenance label (e.g. Demo Benchmark)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "optionKey", "name", "categoryId", "priceInr", "sourceLabel", "createdAt"]
+    },
+    "BudgetExpense": {
+      "title": "BudgetExpense",
+      "description": "Daily expense tracker item categorized into Needs, Wants, or Savings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Expense title." },
+        "bucket": { "type": "string", "enum": ["NEEDS", "WANTS", "SAVINGS"], "description": "50/30/20 budget bucket." },
+        "amountInr": { "type": "number", "description": "Expense amount in INR." },
+        "note": { "type": "string", "description": "Optional expense note." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Update server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "title", "bucket", "amountInr", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/{docId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private owner-only user profile and preferences."
+    },
+    "/users/{userId}/saved/{comparisonId}": {
+      "schema": { "$ref": "#/entities/SavedComparison" },
+      "description": "User-saved comparison snapshots."
+    },
+    "/users/{userId}/history/{entryId}": {
+      "schema": { "$ref": "#/entities/DecisionHistoryEntry" },
+      "description": "User decision history log."
+    },
+    "/users/{userId}/favorites/{favId}": {
+      "schema": { "$ref": "#/entities/FavoriteOption" },
+      "description": "User favorite products and options."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/BudgetExpense" },
+      "description": "User daily expense entries for the budget planner."
+    }
+  }
+}

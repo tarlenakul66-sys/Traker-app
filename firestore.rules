@@ -1,0 +1,161 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidProfile(data, userId) {
+      return data.userId == userId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.email is string && data.email.size() <= 200 &&
+        data.language in ['EN', 'HI', 'MR'] &&
+        data.themeMode in ['SYSTEM', 'LIGHT', 'DARK'] &&
+        data.monthlyBudgetInr is number && data.monthlyBudgetInr >= 0 && data.monthlyBudgetInr <= 100000000 &&
+        data.defaultPriority in ['BALANCED', 'VALUE', 'PERFORMANCE', 'RUNNING_COST'] &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSavedComparison(data, userId) {
+      return data.userId == userId &&
+        data.templateId is string && data.templateId.size() >= 1 && data.templateId.size() <= 80 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 40 &&
+        data.winnerName is string && data.winnerName.size() >= 1 && data.winnerName.size() <= 120 &&
+        data.winnerScore is number && data.winnerScore >= 0 && data.winnerScore <= 100 &&
+        data.optionNames is list && data.optionNames.size() >= 1 && data.optionNames.size() <= 6 &&
+        data.optionNames[0] is string &&
+        data.weightsSummary is string && data.weightsSummary.size() <= 240 &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidHistoryEntry(data, userId) {
+      return data.userId == userId &&
+        data.entryType in ['COMPARISON', 'CALCULATOR', 'AI_DECISION'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.summary is string && data.summary.size() <= 600 &&
+        data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 40 &&
+        (!('detailKey' in data) || (data.detailKey is string && data.detailKey.size() <= 120)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidFavoriteOption(data, userId) {
+      return data.userId == userId &&
+        data.optionKey is string && data.optionKey.size() >= 1 && data.optionKey.size() <= 80 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 40 &&
+        data.priceInr is number && data.priceInr >= 0 && data.priceInr <= 1000000000 &&
+        data.sourceLabel is string && data.sourceLabel.size() >= 1 && data.sourceLabel.size() <= 80 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidBudgetExpense(data, userId) {
+      return data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.bucket in ['NEEDS', 'WANTS', 'SAVINGS'] &&
+        data.amountInr is number && data.amountInr >= 0 && data.amountInr <= 100000000 &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/profile/{docId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(docId);
+      allow create: if isOwner(userId) &&
+        isValidId(docId) &&
+        incoming().keys().hasAll(['userId', 'displayName', 'email', 'language', 'themeMode', 'monthlyBudgetInr', 'defaultPriority', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'language', 'themeMode', 'monthlyBudgetInr', 'defaultPriority', 'createdAt', 'updatedAt']) &&
+        isValidProfile(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(docId) &&
+        isValidProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'language', 'themeMode', 'monthlyBudgetInr', 'defaultPriority', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(docId);
+    }
+
+    match /users/{userId}/saved/{comparisonId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(comparisonId);
+      allow create: if isOwner(userId) &&
+        isValidId(comparisonId) &&
+        incoming().keys().hasAll(['userId', 'templateId', 'title', 'categoryId', 'winnerName', 'winnerScore', 'optionNames', 'weightsSummary', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'templateId', 'title', 'categoryId', 'winnerName', 'winnerScore', 'optionNames', 'weightsSummary', 'notes', 'createdAt', 'updatedAt']) &&
+        isValidSavedComparison(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(comparisonId) &&
+        isValidSavedComparison(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'winnerName', 'winnerScore', 'optionNames', 'weightsSummary', 'notes', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(comparisonId);
+    }
+
+    match /users/{userId}/history/{entryId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(entryId);
+      allow create: if isOwner(userId) &&
+        isValidId(entryId) &&
+        incoming().keys().hasAll(['userId', 'entryType', 'title', 'summary', 'categoryId', 'createdAt']) &&
+        incoming().keys().hasOnly(['userId', 'entryType', 'title', 'summary', 'categoryId', 'detailKey', 'createdAt']) &&
+        isValidHistoryEntry(incoming(), userId);
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(entryId);
+    }
+
+    match /users/{userId}/favorites/{favId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(favId);
+      allow create: if isOwner(userId) &&
+        isValidId(favId) &&
+        incoming().keys().hasAll(['userId', 'optionKey', 'name', 'categoryId', 'priceInr', 'sourceLabel', 'createdAt']) &&
+        incoming().keys().hasOnly(['userId', 'optionKey', 'name', 'categoryId', 'priceInr', 'sourceLabel', 'createdAt']) &&
+        isValidFavoriteOption(incoming(), userId);
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(favId);
+    }
+
+    match /users/{userId}/expenses/{expenseId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(expenseId);
+      allow create: if isOwner(userId) &&
+        isValidId(expenseId) &&
+        incoming().keys().hasAll(['userId', 'title', 'bucket', 'amountInr', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'title', 'bucket', 'amountInr', 'note', 'createdAt', 'updatedAt']) &&
+        isValidBudgetExpense(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(expenseId) &&
+        isValidBudgetExpense(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'bucket', 'amountInr', 'note', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(expenseId);
+    }
+  }
+}

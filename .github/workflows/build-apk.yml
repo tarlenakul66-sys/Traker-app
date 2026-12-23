@@ -1,0 +1,133 @@
+name: Build Debug APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    env:
+      APK_PATH: app/build/outputs/apk/debug/app-debug.apk
+      ARTIFACT_NAME: app-debug-apk
+      RELEASE_TAG: debug-build-${{ github.run_number }}-${{ github.run_attempt }}
+      RELEASE_ASSET: app-debug-run-${{ github.run_number }}-attempt-${{ github.run_attempt }}.apk
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Verify active Java version
+        run: java -version
+
+      - name: Setup Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Verify active Gradle version
+        run: gradle --version
+
+      - name: Create temporary debug keystore
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair \
+              -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            echo "TEMP_KEYSTORE_CREATED=true" >> "$GITHUB_ENV"
+          else
+            echo "TEMP_KEYSTORE_CREATED=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --stacktrace --no-daemon
+
+      - name: Verify APK output exists
+        run: |
+          if [ ! -f "$APK_PATH" ]; then
+            echo "Expected APK not found at $APK_PATH"
+            exit 1
+          fi
+          ls -lh "$APK_PATH"
+
+      - name: Upload APK as GitHub Actions artifact
+        id: upload_artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Prepare raw APK release asset
+        id: prepare_asset
+        run: |
+          TAG="debug-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          ASSET="app-debug-run-${GITHUB_RUN_NUMBER}-attempt-${GITHUB_RUN_ATTEMPT}.apk"
+          cp "$APK_PATH" "$ASSET"
+          echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
+          echo "RELEASE_ASSET=$ASSET" >> "$GITHUB_ENV"
+          ls -lh "$ASSET"
+
+      - name: Publish GitHub Release with direct APK asset
+        id: publish_release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$RELEASE_TAG" "$RELEASE_ASSET" \
+            --target "$GITHUB_SHA" \
+            --title "DECIDELY Debug APK (${RELEASE_TAG})" \
+            --notes "Automated debug APK build for commit ${GITHUB_SHA} (run #${GITHUB_RUN_NUMBER}, attempt #${GITHUB_RUN_ATTEMPT})." \
+            --latest
+
+      - name: Remove temporary debug keystore
+        if: always()
+        run: |
+          if [ "${TEMP_KEYSTORE_CREATED:-false}" = "true" ] && [ -f debug.keystore ]; then
+            rm -f debug.keystore
+          fi
+          if [ -n "${RELEASE_ASSET:-}" ] && [ -f "$RELEASE_ASSET" ]; then
+            rm -f "$RELEASE_ASSET"
+          fi
+
+      - name: Write workflow summary
+        if: always()
+        run: |
+          {
+            echo "## Debug APK Build Summary"
+            echo ""
+            echo "- **AGP version (from \`gradle/libs.versions.toml\`)**: \`9.1.1\`"
+            echo "- **Java version**: \`17\` (Temurin)"
+            echo "- **Gradle version**: \`9.3.1\` (wrapper not used)"
+            echo "- **Build command**: \`gradle :app:assembleDebug --stacktrace --no-daemon\`"
+            echo "- **APK path**: \`app/build/outputs/apk/debug/app-debug.apk\`"
+            echo "- **Actions artifact name**: \`app-debug-apk\` (upload outcome: \`${{ steps.upload_artifact.outcome }}\`)"
+            echo "- **Release tag**: \`${RELEASE_TAG}\`"
+            echo "- **Release asset filename**: \`${RELEASE_ASSET}\` (raw \`.apk\`, not a ZIP)"
+            echo "- **Release target SHA**: \`${GITHUB_SHA}\`"
+            if [ "${{ steps.publish_release.outcome }}" = "success" ]; then
+              echo "- **Release publishing status**: **Succeeded** — marked as latest release with directly downloadable \`.apk\` asset."
+            else
+              echo "- **Release publishing status**: **Failed** (outcome: \`${{ steps.publish_release.outcome }}\`) — Actions artifact \`app-debug-apk\` remains available."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

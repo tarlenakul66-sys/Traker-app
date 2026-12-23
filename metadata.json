@@ -1,0 +1,6 @@
+{
+  "name": "DECIDELY",
+  "description": "Think Better. Compare Smarter. Decide Better. AI-powered smart decision-making app with comparisons, 10 calculators, and multilingual support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,532 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.CompareArrows
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.DecidelyRepository
+import com.example.data.category.CategoryPagesCatalog
+import com.example.firebase.configureAppCheck
+import com.example.firebase.signOutUser
+import com.example.i18n.LocalAppLanguage
+import com.example.i18n.LocalDecidelyStrings
+import com.example.i18n.stringsFor
+import com.example.model.CloudUiState
+import com.example.model.HistoryEntryType
+import com.example.model.PriorityFocus
+import com.example.model.ThemeMode
+import com.example.ui.components.DecidelyBrandMark
+import com.example.ui.components.InlineLanguageBar
+import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.CalculatorsScreen
+import com.example.ui.screens.CompareScreen
+import com.example.ui.screens.GuidesScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.ProfileScreen
+import com.example.ui.theme.DecidelyTheme
+import com.example.ui.theme.LiveThemeBackdrop
+import com.example.ui.theme.LiveThemes
+import com.example.ui.theme.rememberAnimatedLivePalette
+import com.example.viewmodel.CategoryAiViewModel
+import com.example.viewmodel.DecidelyViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+
+enum class DecidelyTab(
+    val route: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector
+) {
+    HOME("home", Icons.Filled.Home, Icons.Outlined.Home),
+    COMPARE("compare", Icons.Filled.CompareArrows, Icons.Outlined.CompareArrows),
+    CALCULATORS("calculators", Icons.Filled.Calculate, Icons.Outlined.Calculate),
+    GUIDES("guides", Icons.Filled.MenuBook, Icons.Outlined.MenuBook),
+    PROFILE("profile", Icons.Filled.Person, Icons.Outlined.Person)
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // REQUIRED: Initialize App Check with launch intent before UI, ViewModels, or Firebase ops.
+        configureAppCheck(this, intent)
+        enableEdgeToEdge()
+
+        setContent {
+            DecidelyRoot()
+        }
+    }
+}
+
+@Composable
+private fun DecidelyRoot() {
+    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var isGuestMode by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            currentUser = auth.currentUser
+            if (auth.currentUser != null) {
+                isGuestMode = false
+            }
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
+
+    if (currentUser == null && !isGuestMode) {
+        DecidelyTheme(themeMode = ThemeMode.DARK) {
+            Surface(modifier = Modifier.fillMaxSize()) {
+                AuthScreen(
+                    onAuthSuccess = {
+                        currentUser = Firebase.auth.currentUser
+                        isGuestMode = false
+                    },
+                    onSkipSignIn = { isGuestMode = true }
+                )
+            }
+        }
+    } else if (currentUser != null) {
+        val uid = currentUser!!.uid
+        key(uid) {
+            DecidelyAppShell(
+                currentUserId = uid,
+                isGuestMode = false,
+                displayName = currentUser?.displayName.orEmpty(),
+                email = currentUser?.email.orEmpty(),
+                photoUrl = currentUser?.photoUrl?.toString(),
+                onRequestSignIn = { isGuestMode = false }
+            )
+        }
+    } else {
+        key("guest_session") {
+            DecidelyAppShell(
+                currentUserId = "guest",
+                isGuestMode = true,
+                displayName = "Guest",
+                email = "",
+                photoUrl = null,
+                onRequestSignIn = { isGuestMode = false }
+            )
+        }
+    }
+}
+
+@Composable
+private fun DecidelyAppShell(
+    currentUserId: String,
+    isGuestMode: Boolean,
+    displayName: String,
+    email: String,
+    photoUrl: String?,
+    onRequestSignIn: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
+    val mainVm: DecidelyViewModel = viewModel(
+        key = currentUserId,
+        factory = viewModelFactory {
+            initializer {
+                DecidelyViewModel(if (isGuestMode) null else DecidelyRepository(context))
+            }
+        }
+    )
+
+    val categoryAiVm: CategoryAiViewModel = viewModel(
+        key = "cat_ai_$currentUserId",
+        factory = viewModelFactory {
+            initializer { CategoryAiViewModel() }
+        }
+    )
+
+    val language by mainVm.language.collectAsStateWithLifecycle()
+    val themeMode by mainVm.themeMode.collectAsStateWithLifecycle()
+    val profileState by mainVm.profileState.collectAsStateWithLifecycle()
+    val savedState by mainVm.savedComparisonsState.collectAsStateWithLifecycle()
+    val historyState by mainVm.historyState.collectAsStateWithLifecycle()
+    val favoritesState by mainVm.favoritesState.collectAsStateWithLifecycle()
+    val expensesState by mainVm.expensesState.collectAsStateWithLifecycle()
+    val categoryAiStates by categoryAiVm.states.collectAsStateWithLifecycle()
+
+    val profile = (profileState as? CloudUiState.Success)?.data
+    val savedList = (savedState as? CloudUiState.Success)?.data.orEmpty()
+    val historyList = (historyState as? CloudUiState.Success)?.data.orEmpty()
+    val favoritesList = (favoritesState as? CloudUiState.Success)?.data.orEmpty()
+    val expensesList = (expensesState as? CloudUiState.Success)?.data.orEmpty()
+
+    var currentTab by remember { mutableStateOf(DecidelyTab.HOME) }
+    var selectedTemplateId by remember { mutableStateOf("ac_vs_cooler") }
+    var selectedCalculatorId by remember { mutableStateOf("emi") }
+    var selectedGuideCategoryId by remember { mutableStateOf("all") }
+    var selectedGuideQuery by remember { mutableStateOf("") }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(Unit) {
+        mainVm.toastMessage.collect { msg ->
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    if (currentTab != DecidelyTab.HOME) {
+        BackHandler { currentTab = DecidelyTab.HOME }
+    }
+
+    val localizedStrings = remember(language) { stringsFor(language) }
+    val systemDark = isSystemInDarkTheme()
+    val useDark = when (themeMode) {
+        ThemeMode.SYSTEM -> systemDark
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+    val livePalette = rememberAnimatedLivePalette(
+        LiveThemes.forScreen(
+            tabRoute = currentTab.route,
+            categoryId = selectedGuideCategoryId,
+            useDark = useDark
+        )
+    )
+
+    DecidelyTheme(themeMode = themeMode, livePalette = livePalette) {
+        CompositionLocalProvider(
+            LocalDecidelyStrings provides localizedStrings,
+            LocalAppLanguage provides language
+        ) {
+            LiveThemeBackdrop(palette = livePalette, useDark = useDark) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val useRail = maxWidth >= 700.dp
+
+                val tabLabels = mapOf(
+                    DecidelyTab.HOME to localizedStrings.navHome,
+                    DecidelyTab.COMPARE to localizedStrings.navCompare,
+                    DecidelyTab.CALCULATORS to localizedStrings.navCalculators,
+                    DecidelyTab.GUIDES to localizedStrings.navGuides,
+                    DecidelyTab.PROFILE to localizedStrings.navProfile
+                )
+
+                val contentBlock: @Composable (Modifier) -> Unit = { mod ->
+                    Surface(
+                        modifier = mod.fillMaxSize(),
+                        color = Color.Transparent
+                    ) {
+                        when (currentTab) {
+                            DecidelyTab.HOME -> HomeScreen(
+                                historyEntries = historyList,
+                                themeMode = themeMode,
+                                onSelectLanguage = mainVm::setLanguage,
+                                onToggleTheme = {
+                                    val next = if (themeMode == ThemeMode.DARK) ThemeMode.LIGHT else ThemeMode.DARK
+                                    mainVm.setThemeMode(next)
+                                },
+                                onOpenComparison = { id ->
+                                    selectedTemplateId = id
+                                    currentTab = DecidelyTab.COMPARE
+                                },
+                                onOpenCalculator = { id ->
+                                    selectedCalculatorId = id
+                                    currentTab = DecidelyTab.CALCULATORS
+                                },
+                                onOpenGuides = { categoryId, query ->
+                                    selectedGuideCategoryId = categoryId
+                                    selectedGuideQuery = query
+                                    currentTab = DecidelyTab.GUIDES
+                                },
+                                onExploreAllCompare = { currentTab = DecidelyTab.COMPARE },
+                                onExploreAllCalculators = { currentTab = DecidelyTab.CALCULATORS }
+                            )
+                            DecidelyTab.COMPARE -> CompareScreen(
+                                selectedTemplateId = selectedTemplateId,
+                                defaultPriority = PriorityFocus.fromCode(profile?.defaultPriority),
+                                favorites = favoritesList,
+                                onSelectTemplate = { selectedTemplateId = it },
+                                onSaveComparison = { templateId, title, catId, winner, score, optNames, wSummary ->
+                                    mainVm.saveComparison(
+                                        templateId, title, catId, winner, score, optNames, wSummary
+                                    )
+                                },
+                                onToggleFavorite = { opt, catId, existingId ->
+                                    mainVm.toggleFavorite(
+                                        optionKey = opt.id,
+                                        name = opt.name,
+                                        categoryId = catId,
+                                        priceInr = opt.priceInr,
+                                        sourceLabel = opt.sourceMeta.sourceLabel,
+                                        existingFavId = existingId
+                                    )
+                                },
+                                onOpenGuide = { categoryId ->
+                                    selectedGuideCategoryId = categoryId
+                                    selectedGuideQuery = ""
+                                    currentTab = DecidelyTab.GUIDES
+                                }
+                            )
+                            DecidelyTab.CALCULATORS -> CalculatorsScreen(
+                                selectedCalculatorId = selectedCalculatorId,
+                                defaultBudgetInr = profile?.monthlyBudgetInr ?: 50000.0,
+                                expenses = expensesList,
+                                onSelectCalculator = { selectedCalculatorId = it },
+                                onSaveHistory = { title, summary, catId, calcId ->
+                                    mainVm.logHistory(HistoryEntryType.CALCULATOR, title, summary, catId, calcId)
+                                },
+                                onAddExpense = { title, bucket, amt ->
+                                    mainVm.addExpense(title, bucket, amt)
+                                },
+                                onDeleteExpense = mainVm::deleteExpense
+                            )
+                            DecidelyTab.GUIDES -> GuidesScreen(
+                                selectedCategoryId = selectedGuideCategoryId,
+                                initialSearchQuery = selectedGuideQuery,
+                                aiStates = categoryAiStates,
+                                onSelectCategory = { selectedGuideCategoryId = it },
+                                onSearchQueryConsumed = { selectedGuideQuery = "" },
+                                onOpenCalculator = { calcId ->
+                                    selectedCalculatorId = calcId
+                                    currentTab = DecidelyTab.CALCULATORS
+                                },
+                                onOpenComparison = { cmpId ->
+                                    selectedTemplateId = cmpId
+                                    currentTab = DecidelyTab.COMPARE
+                                },
+                                onAiLanguageModeChange = categoryAiVm::setLanguageMode,
+                                onAiSendMessage = { catId, msg, minInr, maxInr ->
+                                    categoryAiVm.sendMessage(
+                                        page = CategoryPagesCatalog.byId(catId),
+                                        rawText = msg,
+                                        budgetMinInr = minInr,
+                                        budgetMaxInr = maxInr
+                                    )
+                                },
+                                onAiClearChat = categoryAiVm::clearChat
+                            )
+                            DecidelyTab.PROFILE -> ProfileScreen(
+                                isGuestMode = isGuestMode,
+                                displayName = displayName,
+                                email = email,
+                                photoUrl = photoUrl,
+                                profile = profile,
+                                savedComparisons = savedList,
+                                historyEntries = historyList,
+                                favorites = favoritesList,
+                                currentTheme = themeMode,
+                                onSelectLanguage = mainVm::setLanguage,
+                                onSelectTheme = mainVm::setThemeMode,
+                                onUpdateBudget = mainVm::updateMonthlyBudget,
+                                onUpdatePriority = mainVm::updateDefaultPriority,
+                                onDeleteSaved = mainVm::deleteSavedComparison,
+                                onDeleteHistory = mainVm::deleteHistoryEntry,
+                                onRemoveFavorite = { fav ->
+                                    mainVm.toggleFavorite(
+                                        optionKey = fav.optionKey,
+                                        name = fav.name,
+                                        categoryId = fav.categoryId,
+                                        priceInr = fav.priceInr,
+                                        sourceLabel = fav.sourceLabel,
+                                        existingFavId = fav.id
+                                    )
+                                },
+                                onOpenSavedComparison = { tmplId ->
+                                    selectedTemplateId = tmplId
+                                    currentTab = DecidelyTab.COMPARE
+                                },
+                                onRequestSignIn = onRequestSignIn,
+                                onSignOut = {
+                                    signOutUser(credentialManager, scope)
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Scaffold(
+                    containerColor = Color.Transparent,
+                    contentWindowInsets = WindowInsets.safeDrawing,
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                    topBar = {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .windowInsetsPadding(WindowInsets.statusBars),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = if (useDark) 0.65f else 0.72f)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    DecidelyBrandMark(size = 28.dp)
+                                    Text(
+                                        text = localizedStrings.appName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    InlineLanguageBar(
+                                        current = language,
+                                        onSelect = mainVm::setLanguage
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            val next = if (useDark) ThemeMode.LIGHT else ThemeMode.DARK
+                                            mainVm.setThemeMode(next)
+                                        },
+                                        modifier = Modifier.testTag("home_theme_toggle")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (useDark) Icons.Outlined.LightMode
+                                            else Icons.Outlined.DarkMode,
+                                            contentDescription = "Toggle theme",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    bottomBar = {
+                        if (!useRail) {
+                            NavigationBar(
+                                windowInsets = WindowInsets.navigationBars,
+                                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (useDark) 0.88f else 0.9f)
+                            ) {
+                                DecidelyTab.entries.forEach { tab ->
+                                    val selected = currentTab == tab
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = { currentTab = tab },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                contentDescription = tabLabels[tab]
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                text = tabLabels[tab].orEmpty(),
+                                                maxLines = 1
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("nav_${tab.route}")
+                                    )
+                                }
+                            }
+                        }
+                    }
+                ) { innerPadding ->
+                    if (useRail) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding)
+                        ) {
+                            NavigationRail(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .windowInsetsPadding(WindowInsets.navigationBars),
+                                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (useDark) 0.88f else 0.9f)
+                            ) {
+                                DecidelyTab.entries.forEach { tab ->
+                                    val selected = currentTab == tab
+                                    NavigationRailItem(
+                                        selected = selected,
+                                        onClick = { currentTab = tab },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                contentDescription = tabLabels[tab]
+                                            )
+                                        },
+                                        label = { Text(tabLabels[tab].orEmpty(), maxLines = 1) },
+                                        modifier = Modifier.testTag("nav_${tab.route}")
+                                    )
+                                }
+                            }
+                            contentBlock(Modifier.weight(1f))
+                        }
+                    } else {
+                        contentBlock(Modifier.padding(innerPadding))
+                    }
+                }
+            }
+            }
+        }
+    }
+}
