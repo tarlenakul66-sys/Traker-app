@@ -1,6 +1,7 @@
 package com.example
 
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -93,6 +94,7 @@ import com.example.ui.theme.rememberAnimatedLivePalette
 import com.example.viewmodel.CategoryAiViewModel
 import com.example.viewmodel.DecidelyViewModel
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 
@@ -124,18 +126,55 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun DecidelyRoot() {
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-    var isGuestMode by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val firebaseAvailable = remember(context) {
+        try {
+            FirebaseApp.getApps(context).isNotEmpty() || FirebaseApp.initializeApp(context) != null
+        } catch (e: Exception) {
+            Log.e("DecidelyStartup", "Firebase unavailable on startup; continuing in Guest Mode", e)
+            false
+        }
+    }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
-            if (auth.currentUser != null) {
+    var currentUser by remember(firebaseAvailable) {
+        mutableStateOf(
+            if (firebaseAvailable) {
+                try {
+                    Firebase.auth.currentUser
+                } catch (e: Exception) {
+                    Log.e("DecidelyStartup", "Failed reading initial auth user", e)
+                    null
+                }
+            } else null
+        )
+    }
+    var isGuestMode by remember(firebaseAvailable) { mutableStateOf(!firebaseAvailable) }
+
+    DisposableEffect(firebaseAvailable) {
+        if (!firebaseAvailable) {
+            return@DisposableEffect onDispose { }
+        }
+        val auth = try {
+            Firebase.auth
+        } catch (e: Exception) {
+            Log.e("DecidelyStartup", "Failed obtaining FirebaseAuth", e)
+            isGuestMode = true
+            return@DisposableEffect onDispose { }
+        }
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            currentUser = firebaseAuth.currentUser
+            if (firebaseAuth.currentUser != null) {
                 isGuestMode = false
             }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+        auth.addAuthStateListener(listener)
+        onDispose {
+            try {
+                auth.removeAuthStateListener(listener)
+            } catch (e: Exception) {
+                Log.w("DecidelyStartup", "Failed removing auth listener", e)
+            }
+        }
     }
 
     if (currentUser == null && !isGuestMode) {
@@ -143,7 +182,11 @@ private fun DecidelyRoot() {
             Surface(modifier = Modifier.fillMaxSize()) {
                 AuthScreen(
                     onAuthSuccess = {
-                        currentUser = Firebase.auth.currentUser
+                        currentUser = try {
+                            Firebase.auth.currentUser
+                        } catch (_: Exception) {
+                            null
+                        }
                         isGuestMode = false
                     },
                     onSkipSignIn = { isGuestMode = true }
@@ -156,6 +199,7 @@ private fun DecidelyRoot() {
             DecidelyAppShell(
                 currentUserId = uid,
                 isGuestMode = false,
+                firebaseAvailable = firebaseAvailable,
                 displayName = currentUser?.displayName.orEmpty(),
                 email = currentUser?.email.orEmpty(),
                 photoUrl = currentUser?.photoUrl?.toString(),
@@ -167,6 +211,7 @@ private fun DecidelyRoot() {
             DecidelyAppShell(
                 currentUserId = "guest",
                 isGuestMode = true,
+                firebaseAvailable = firebaseAvailable,
                 displayName = "Guest",
                 email = "",
                 photoUrl = null,
@@ -180,6 +225,7 @@ private fun DecidelyRoot() {
 private fun DecidelyAppShell(
     currentUserId: String,
     isGuestMode: Boolean,
+    firebaseAvailable: Boolean,
     displayName: String,
     email: String,
     photoUrl: String?,
@@ -187,13 +233,34 @@ private fun DecidelyAppShell(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) {
+        try {
+            CredentialManager.create(context)
+        } catch (e: Exception) {
+            Log.w("DecidelyStartup", "CredentialManager unavailable on device", e)
+            null
+        }
+    }
+
+    val repository = remember(context, isGuestMode, firebaseAvailable) {
+        if (isGuestMode || !firebaseAvailable) {
+            null
+        } else {
+            try {
+                DecidelyRepository(context)
+            } catch (e: Exception) {
+                Log.e("DecidelyStartup", "Failed initializing Firestore repository; using local mode", e)
+                null
+            }
+        }
+    }
+    val effectiveGuestMode = isGuestMode || repository == null
 
     val mainVm: DecidelyViewModel = viewModel(
-        key = currentUserId,
+        key = "${currentUserId}_${effectiveGuestMode}",
         factory = viewModelFactory {
             initializer {
-                DecidelyViewModel(if (isGuestMode) null else DecidelyRepository(context))
+                DecidelyViewModel(repository)
             }
         }
     )
@@ -230,6 +297,11 @@ private fun DecidelyAppShell(
     LaunchedEffect(Unit) {
         mainVm.toastMessage.collect { msg ->
             snackbarHostState.showSnackbar(msg)
+        }
+    }
+    LaunchedEffect(firebaseAvailable) {
+        if (!firebaseAvailable) {
+            snackbarHostState.showSnackbar("Cloud sync is unavailable in this build. Continuing in Guest Mode.")
         }
     }
 
@@ -364,7 +436,7 @@ private fun DecidelyAppShell(
                                 onAiClearChat = categoryAiVm::clearChat
                             )
                             DecidelyTab.PROFILE -> ProfileScreen(
-                                isGuestMode = isGuestMode,
+                                isGuestMode = effectiveGuestMode,
                                 displayName = displayName,
                                 email = email,
                                 photoUrl = photoUrl,

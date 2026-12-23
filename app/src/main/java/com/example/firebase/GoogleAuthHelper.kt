@@ -46,7 +46,14 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
 ) {
-    if (Firebase.auth.currentUser != null) {
+    val hasUser = try {
+        Firebase.auth.currentUser != null
+    } catch (e: Exception) {
+        Log.w("Auth", "FirebaseAuth unavailable during auto sign-in: ${e.message}")
+        onUnauthenticated()
+        return
+    }
+    if (hasUser) {
         onAuthSuccess()
         return
     }
@@ -129,18 +136,22 @@ fun onGoogleSignInClicked(
 }
 
 fun signOutUser(
-    credentialManager: CredentialManager,
+    credentialManager: CredentialManager?,
     scope: CoroutineScope,
     onSignOutComplete: () -> Unit = {}
 ) {
     scope.launch {
         withContext(NonCancellable) {
             try {
-                credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                credentialManager?.clearCredentialState(ClearCredentialStateRequest())
             } catch (e: Exception) {
                 Log.w("Auth", "Failed to clear credential state: ${e.message}")
             } finally {
-                Firebase.auth.signOut()
+                try {
+                    Firebase.auth.signOut()
+                } catch (e: Exception) {
+                    Log.w("Auth", "Failed signing out of Firebase: ${e.message}")
+                }
                 onSignOutComplete()
             }
         }

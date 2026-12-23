@@ -47,7 +47,11 @@ class DecidelyRepository(private val db: FirebaseFirestore) {
     private fun userDoc(uid: String) = db.collection("users").document(uid)
 
     fun observeProfile(): Flow<UserProfile?> = flow {
-        val uid = requireUserId()
+        val uid = auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+        if (uid == null) {
+            emit(null)
+            return@flow
+        }
         val path = "users/$uid/profile/main"
         emitAll(
             userDoc(uid).collection("profile").document("main")
@@ -104,14 +108,34 @@ class DecidelyRepository(private val db: FirebaseFirestore) {
             val uid = requireUserId()
             val ref = userDoc(uid).collection("profile").document("main")
             docPath = ref.path
-            val updates = mutableMapOf<String, Any>(
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            language?.let { updates["language"] = it.code }
-            themeMode?.let { updates["themeMode"] = it.code }
-            monthlyBudgetInr?.let { updates["monthlyBudgetInr"] = it.coerceIn(0.0, 100_000_000.0) }
-            defaultPriority?.let { updates["defaultPriority"] = it.code }
-            ref.update(updates).await()
+            val snap = ref.get().await()
+            if (!snap.exists()) {
+                val currentUser = auth.currentUser
+                val safeName = (currentUser?.displayName?.trim().takeUnless { it.isNullOrBlank() } ?: "DECIDELY User")
+                    .take(100)
+                val safeEmail = (currentUser?.email ?: "").take(200)
+                val payload = mapOf(
+                    "userId" to uid,
+                    "displayName" to safeName,
+                    "email" to safeEmail,
+                    "language" to (language?.code ?: AppLanguage.EN.code),
+                    "themeMode" to (themeMode?.code ?: ThemeMode.SYSTEM.code),
+                    "monthlyBudgetInr" to (monthlyBudgetInr?.coerceIn(0.0, 100_000_000.0) ?: 50000.0),
+                    "defaultPriority" to (defaultPriority?.code ?: PriorityFocus.BALANCED.code),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                ref.set(payload).await()
+            } else {
+                val updates = mutableMapOf<String, Any>(
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                language?.let { updates["language"] = it.code }
+                themeMode?.let { updates["themeMode"] = it.code }
+                monthlyBudgetInr?.let { updates["monthlyBudgetInr"] = it.coerceIn(0.0, 100_000_000.0) }
+                defaultPriority?.let { updates["defaultPriority"] = it.code }
+                ref.update(updates).await()
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -122,7 +146,11 @@ class DecidelyRepository(private val db: FirebaseFirestore) {
     }
 
     fun observeSavedComparisons(): Flow<List<SavedComparison>> = flow {
-        val uid = requireUserId()
+        val uid = auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+        if (uid == null) {
+            emit(emptyList())
+            return@flow
+        }
         val path = "users/$uid/saved"
         emitAll(
             userDoc(uid).collection("saved")
@@ -197,7 +225,11 @@ class DecidelyRepository(private val db: FirebaseFirestore) {
     }
 
     fun observeHistory(): Flow<List<DecisionHistoryEntry>> = flow {
-        val uid = requireUserId()
+        val uid = auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+        if (uid == null) {
+            emit(emptyList())
+            return@flow
+        }
         val path = "users/$uid/history"
         emitAll(
             userDoc(uid).collection("history")
@@ -257,7 +289,11 @@ class DecidelyRepository(private val db: FirebaseFirestore) {
     }
 
     fun observeFavorites(): Flow<List<FavoriteOption>> = flow {
-        val uid = requireUserId()
+        val uid = auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+        if (uid == null) {
+            emit(emptyList())
+            return@flow
+        }
         val path = "users/$uid/favorites"
         emitAll(
             userDoc(uid).collection("favorites")
@@ -288,16 +324,19 @@ class DecidelyRepository(private val db: FirebaseFirestore) {
                 val safeKey = optionKey.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(80).ifEmpty { "opt" }
                 val ref = userDoc(uid).collection("favorites").document(safeKey)
                 docPath = ref.path
-                val payload = mapOf(
-                    "userId" to uid,
-                    "optionKey" to safeKey,
-                    "name" to name.trim().take(120).ifEmpty { "Option" },
-                    "categoryId" to categoryId.trim().take(40).ifEmpty { "products" },
-                    "priceInr" to priceInr.coerceIn(0.0, 1_000_000_000.0),
-                    "sourceLabel" to sourceLabel.trim().take(80).ifEmpty { "Demo Benchmark" },
-                    "createdAt" to FieldValue.serverTimestamp()
-                )
-                ref.set(payload).await()
+                val existingSnap = ref.get().await()
+                if (!existingSnap.exists()) {
+                    val payload = mapOf(
+                        "userId" to uid,
+                        "optionKey" to safeKey,
+                        "name" to name.trim().take(120).ifEmpty { "Option" },
+                        "categoryId" to categoryId.trim().take(40).ifEmpty { "products" },
+                        "priceInr" to priceInr.coerceIn(0.0, 1_000_000_000.0),
+                        "sourceLabel" to sourceLabel.trim().take(80).ifEmpty { "Benchmark" },
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                    ref.set(payload).await()
+                }
                 Result.success(true)
             }
         } catch (e: CancellationException) {
@@ -309,7 +348,11 @@ class DecidelyRepository(private val db: FirebaseFirestore) {
     }
 
     fun observeExpenses(): Flow<List<BudgetExpense>> = flow {
-        val uid = requireUserId()
+        val uid = auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+        if (uid == null) {
+            emit(emptyList())
+            return@flow
+        }
         val path = "users/$uid/expenses"
         emitAll(
             userDoc(uid).collection("expenses")

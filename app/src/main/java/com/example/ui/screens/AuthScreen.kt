@@ -73,16 +73,26 @@ fun AuthScreen(
     val context = LocalContext.current
     val strings = LocalDecidelyStrings.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) {
+        try {
+            CredentialManager.create(context)
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     var isLoading by remember { mutableStateOf(false) }
-    var isCheckingSilent by remember { mutableStateOf(true) }
+    var isCheckingSilent by remember { mutableStateOf(credentialManager != null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(credentialManager) {
+        val manager = credentialManager ?: run {
+            isCheckingSilent = false
+            return@LaunchedEffect
+        }
         attemptAutoSignIn(
             context = context,
-            credentialManager = credentialManager,
+            credentialManager = manager,
             onAuthSuccess = {
                 isCheckingSilent = false
                 onAuthSuccess()
@@ -218,11 +228,16 @@ fun AuthScreen(
 
                 Button(
                     onClick = {
+                        val manager = credentialManager
+                        if (manager == null) {
+                            errorMessage = "Google Sign-In is unavailable on this device. Continue as Guest to use all tools."
+                            return@Button
+                        }
                         errorMessage = null
                         isLoading = true
                         onGoogleSignInClicked(
                             context = context,
-                            credentialManager = credentialManager,
+                            credentialManager = manager,
                             onAuthSuccess = {
                                 isLoading = false
                                 onAuthSuccess()

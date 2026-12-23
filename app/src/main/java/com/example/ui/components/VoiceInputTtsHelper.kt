@@ -3,6 +3,8 @@ package com.example.ui.components
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -46,6 +48,7 @@ class VoiceAssistantController(
     var voiceError by mutableStateOf<String?>(null)
         private set
 
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var ttsReady by mutableStateOf(false)
     private var tts: TextToSpeech? = null
     private var speechRecognizer: SpeechRecognizer? = null
@@ -53,24 +56,30 @@ class VoiceAssistantController(
     init {
         try {
             tts = TextToSpeech(context.applicationContext) { status ->
-                ttsReady = (status == TextToSpeech.SUCCESS)
-                if (ttsReady) {
-                    tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                        override fun onStart(utteranceId: String?) {
-                            isSpeaking = true
-                        }
+                mainHandler.post {
+                    ttsReady = (status == TextToSpeech.SUCCESS)
+                    if (ttsReady) {
+                        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            override fun onStart(utteranceId: String?) {
+                                mainHandler.post { isSpeaking = true }
+                            }
 
-                        override fun onDone(utteranceId: String?) {
-                            isSpeaking = false
-                            speakingMessageId = null
-                        }
+                            override fun onDone(utteranceId: String?) {
+                                mainHandler.post {
+                                    isSpeaking = false
+                                    speakingMessageId = null
+                                }
+                            }
 
-                        @Deprecated("Deprecated in Java")
-                        override fun onError(utteranceId: String?) {
-                            isSpeaking = false
-                            speakingMessageId = null
-                        }
-                    })
+                            @Deprecated("Deprecated in Java")
+                            override fun onError(utteranceId: String?) {
+                                mainHandler.post {
+                                    isSpeaking = false
+                                    speakingMessageId = null
+                                }
+                            }
+                        })
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -82,6 +91,11 @@ class VoiceAssistantController(
         SpeechRecognizer.isRecognitionAvailable(context)
     } catch (_: Exception) {
         false
+    }
+
+    fun reportPermissionDenied() {
+        isListening = false
+        voiceError = "Microphone permission denied. Enable it in Settings or type your question."
     }
 
     fun clearError() {

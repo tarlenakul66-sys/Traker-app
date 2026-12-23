@@ -90,6 +90,8 @@ fun CategoryAiChatCard(
     ) { granted ->
         if (granted) {
             startVoiceCapture()
+        } else {
+            voice.reportPermissionDenied()
         }
     }
 

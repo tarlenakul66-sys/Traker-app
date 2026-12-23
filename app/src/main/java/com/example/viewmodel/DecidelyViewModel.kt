@@ -131,6 +131,7 @@ class DecidelyViewModel(
         if (repository != null) {
             viewModelScope.launch {
                 repository.ensureProfileExists()
+                    .onFailure { _toastMessage.tryEmit(friendlyCloudError(it, "Unable to sync your profile")) }
             }
         }
     }
@@ -143,7 +144,7 @@ class DecidelyViewModel(
         }
         viewModelScope.launch {
             repository.updateProfilePreferences(language = lang)
-                .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: "Failed to sync language") }
+                .onFailure { _toastMessage.tryEmit(friendlyCloudError(it, "Failed to sync language")) }
         }
     }
 
@@ -155,7 +156,7 @@ class DecidelyViewModel(
         }
         viewModelScope.launch {
             repository.updateProfilePreferences(themeMode = mode)
-                .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: "Failed to sync theme") }
+                .onFailure { _toastMessage.tryEmit(friendlyCloudError(it, "Failed to sync theme")) }
         }
     }
 
@@ -168,7 +169,7 @@ class DecidelyViewModel(
         viewModelScope.launch {
             repository.updateProfilePreferences(monthlyBudgetInr = amountInr)
                 .onSuccess { _toastMessage.tryEmit("Budget preference updated") }
-                .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: "Failed to update budget") }
+                .onFailure { _toastMessage.tryEmit(friendlyCloudError(it, "Failed to update budget")) }
         }
     }
 
@@ -181,7 +182,7 @@ class DecidelyViewModel(
         viewModelScope.launch {
             repository.updateProfilePreferences(defaultPriority = focus)
                 .onSuccess { _toastMessage.tryEmit("Default priority updated") }
-                .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: "Failed to update priority") }
+                .onFailure { _toastMessage.tryEmit(friendlyCloudError(it, "Failed to update priority")) }
         }
     }
 
@@ -231,7 +232,7 @@ class DecidelyViewModel(
             ).onSuccess {
                 _toastMessage.tryEmit("Comparison saved to cloud")
             }.onFailure {
-                _toastMessage.tryEmit(it.localizedMessage ?: "Failed to save comparison")
+                _toastMessage.tryEmit(friendlyCloudError(it, "Failed to save comparison"))
             }
         }
     }
@@ -243,7 +244,7 @@ class DecidelyViewModel(
         }
         viewModelScope.launch {
             repository.deleteSavedComparison(comparisonId)
-                .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: "Failed to delete") }
+                .onFailure { _toastMessage.tryEmit(friendlyCloudError(it, "Failed to delete")) }
         }
     }
 
@@ -270,7 +271,7 @@ class DecidelyViewModel(
         viewModelScope.launch {
             repository.addHistoryEntry(type, title, summary, categoryId, detailKey)
                 .onSuccess { _toastMessage.tryEmit("Saved to Decision History") }
-                .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: "Failed to save history") }
+                .onFailure { _toastMessage.tryEmit(friendlyCloudError(it, "Failed to save history")) }
         }
     }
 
@@ -281,7 +282,7 @@ class DecidelyViewModel(
         }
         viewModelScope.launch {
             repository.deleteHistoryEntry(entryId)
-                .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: "Failed to delete history") }
+                .onFailure { _toastMessage.tryEmit(friendlyCloudError(it, "Failed to delete history")) }
         }
     }
 
@@ -316,7 +317,7 @@ class DecidelyViewModel(
                 .onSuccess { added ->
                     _toastMessage.tryEmit(if (added) "Added to Favorites" else "Removed from Favorites")
                 }
-                .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: "Failed to update favorite") }
+                .onFailure { _toastMessage.tryEmit(friendlyCloudError(it, "Failed to update favorite")) }
         }
     }
 
@@ -336,7 +337,7 @@ class DecidelyViewModel(
         viewModelScope.launch {
             repository.addExpense(title, bucket, amountInr, note)
                 .onSuccess { _toastMessage.tryEmit("Expense logged") }
-                .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: "Failed to add expense") }
+                .onFailure { _toastMessage.tryEmit(friendlyCloudError(it, "Failed to add expense")) }
         }
     }
 
@@ -347,7 +348,25 @@ class DecidelyViewModel(
         }
         viewModelScope.launch {
             repository.deleteExpense(expenseId)
-                .onFailure { _toastMessage.tryEmit(it.localizedMessage ?: "Failed to delete expense") }
+                .onFailure { _toastMessage.tryEmit(friendlyCloudError(it, "Failed to delete expense")) }
+        }
+    }
+
+    private fun friendlyCloudError(error: Throwable, fallback: String): String {
+        val firestoreError = generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+        return when (firestoreError?.code) {
+            FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                "Cloud permission denied. Please sign in again with Google or switch to Guest Mode."
+            FirebaseFirestoreException.Code.UNAUTHENTICATED ->
+                "Your session expired. Please sign in again with Google."
+            FirebaseFirestoreException.Code.UNAVAILABLE ->
+                "Network unavailable. Check your connection and try again."
+            else -> {
+                val msg = (firestoreError ?: error).localizedMessage
+                if (!msg.isNullOrBlank()) msg else fallback
+            }
         }
     }
 
@@ -359,7 +378,6 @@ class DecidelyViewModel(
             .filterIsInstance<FirebaseFirestoreException>()
             .firstOrNull()
         if (firestoreError == null && error is CancellationException) throw error
-        val root = firestoreError ?: error
-        emit(CloudUiState.Error(root.message ?: fallback))
+        emit(CloudUiState.Error(friendlyCloudError(error, fallback)))
     }
 }

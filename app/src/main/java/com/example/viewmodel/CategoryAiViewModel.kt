@@ -253,7 +253,7 @@ class CategoryAiViewModel : ViewModel() {
         val raw = e.localizedMessage.orEmpty()
         val lower = raw.lowercase()
         return when {
-            "app check" in lower || "403" in lower ->
+            "app check" in lower || "403" in lower || "permission" in lower || "unauthenticated" in lower ->
                 "AI service authorization failed (HTTP 403 / App Check). Please ensure Firebase AI Logic is active and retry."
             "429" in lower || "quota" in lower ->
                 "AI rate limit reached right now. Please wait a few seconds and try again."
