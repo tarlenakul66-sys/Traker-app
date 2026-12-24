@@ -43,7 +43,7 @@ import java.util.Calendar
 import java.util.Date
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [35])
 class DecidelyAuditTests {
 
     @Test
