@@ -44,30 +44,47 @@ object CalculatorCatalog {
         CalculatorDefinition("margin", "business", "P&L"),
         CalculatorDefinition("down_payment", "vehicles", "DP"),
         CalculatorDefinition("solar_payback", "solar", "ROI"),
-        CalculatorDefinition("running_cost", "products", "WATT")
+        CalculatorDefinition("running_cost", "products", "WATT"),
+        CalculatorDefinition("study_budget", "education", "STUDY"),
+        CalculatorDefinition("course_fee_compare", "education", "FEES"),
+        CalculatorDefinition("scholarship_calc", "education", "SCHOL")
     )
 }
 
 object CalculatorEngines {
 
+    fun formatTenureYearsAndMonths(totalMonths: Int): String {
+        val safe = totalMonths.coerceAtLeast(1)
+        val yrs = safe / 12
+        val mos = safe % 12
+        return when {
+            yrs > 0 && mos > 0 -> "$yrs yr${if (yrs > 1) "s" else ""} $mos mo"
+            yrs > 0 -> "$yrs yr${if (yrs > 1) "s" else ""}"
+            else -> "$mos mo"
+        }
+    }
+
     fun calculateEmi(principal: Double, annualRatePct: Double, tenureYears: Double): CalculatorResult {
         val p = principal.coerceAtLeast(1000.0)
         val r = (annualRatePct.coerceIn(0.1, 40.0)) / 12.0 / 100.0
-        val n = (tenureYears.coerceIn(0.5, 40.0) * 12.0).toInt().coerceAtLeast(1)
+        val n = kotlin.math.round(tenureYears.coerceIn(0.5, 40.0) * 12.0).toInt().coerceAtLeast(1)
+        val tenureLabel = formatTenureYearsAndMonths(n)
         val factor = (1 + r).pow(n)
         val emi = p * r * factor / (factor - 1)
         val totalPayment = emi * n
         val totalInterest = totalPayment - p
-        val interestPct = if (totalPayment > 0) (totalInterest / totalPayment) * 100 else 0.0
+        val interestPct = if (totalPayment > 0) (totalInterest / totalPayment) * 100.0 else 0.0
 
         val bars = mutableListOf<ChartBarPoint>()
         var balance = p
-        val sampleYears = max(1, (n / 12))
-        val step = max(1, ceil(sampleYears / 6.0).toInt())
-        for (yr in 1..sampleYears) {
+        var monthsLeft = n
+        val totalChartYears = max(1, ceil(n / 12.0).toInt())
+        val step = max(1, ceil(totalChartYears / 6.0).toInt())
+        for (yr in 1..totalChartYears) {
+            val monthsThisYear = minOf(12, monthsLeft)
             var yrPrincipal = 0.0
             var yrInterest = 0.0
-            repeat(12) {
+            repeat(monthsThisYear) {
                 if (balance > 0) {
                     val interest = balance * r
                     val prin = (emi - interest).coerceAtLeast(0.0)
@@ -76,7 +93,8 @@ object CalculatorEngines {
                     balance = (balance - prin).coerceAtLeast(0.0)
                 }
             }
-            if (yr % step == 0 || yr == sampleYears) {
+            monthsLeft -= monthsThisYear
+            if (yr % step == 0 || yr == totalChartYears) {
                 bars.add(ChartBarPoint("Y$yr", yrPrincipal, yrInterest))
             }
         }
@@ -88,18 +106,18 @@ object CalculatorEngines {
                 "Principal" to InrFormatter.format(p),
                 "Total Interest" to InrFormatter.format(totalInterest),
                 "Total Payable" to InrFormatter.format(totalPayment),
-                "Interest Share" to "${InrFormatter.formatDecimal(interestPct)}%"
+                "Tenure ($tenureLabel)" to "${InrFormatter.formatDecimal(interestPct, 1)}% interest"
             ),
             steps = listOf(
-                "Monthly rate r = ${InrFormatter.formatDecimal(annualRatePct)}% ÷ 12 ÷ 100 = ${"%.5f".format(r)}",
-                "Total months n = ${InrFormatter.formatDecimal(tenureYears)} × 12 = $n months",
+                "Monthly rate r = ${InrFormatter.formatDecimal(annualRatePct, 2)}% ÷ 12 ÷ 100 = ${"%.5f".format(r)}",
+                "Total tenure = $tenureLabel ($n months)",
                 "EMI = P × r × (1+r)^n ÷ ((1+r)^n − 1) = ${InrFormatter.format(emi)}",
-                "Total Interest = (EMI × n) − P = ${InrFormatter.format(totalInterest)}"
+                "Total Interest = (EMI × $n) − P = ${InrFormatter.format(totalInterest)} (${InrFormatter.formatDecimal(interestPct, 1)}% of payable)"
             ),
             bars = bars,
             primaryLegend = "Principal",
             secondaryLegend = "Interest",
-            summaryForHistory = "EMI ${InrFormatter.format(emi)}/mo on ${InrFormatter.formatCompact(p)} @ ${InrFormatter.formatDecimal(annualRatePct)}% for ${InrFormatter.formatDecimal(tenureYears)} yrs"
+            summaryForHistory = "EMI ${InrFormatter.format(emi)}/mo on ${InrFormatter.formatCompact(p)} @ ${InrFormatter.formatDecimal(annualRatePct, 1)}% for $tenureLabel ($n mo)"
         )
     }
 
@@ -216,22 +234,22 @@ object CalculatorEngines {
         val price = fuelPricePerL.coerceIn(20.0, 200.0)
         val dailyLitres = km / mileage
         val dailyCost = dailyLitres * price
-        val monthlyCost = dailyCost * 30
-        val annualCost = dailyCost * 365
+        val annualCost = dailyCost * 365.0
+        val monthlyCost = annualCost / 12.0
 
         return CalculatorResult(
             headlineLabel = "Annual Fuel Cost",
             headlineValue = InrFormatter.format(annualCost),
             metrics = listOf(
                 "Daily Cost" to InrFormatter.format(dailyCost),
-                "Monthly Cost" to InrFormatter.format(monthlyCost),
+                "Monthly Avg. (÷12)" to InrFormatter.format(monthlyCost),
                 "Cost per km" to "₹${InrFormatter.formatDecimal(price / mileage, 2)}",
-                "5-Year Spend" to InrFormatter.format(annualCost * 5)
+                "5-Year Spend" to InrFormatter.format(annualCost * 5.0)
             ),
             steps = listOf(
                 "Daily fuel = ${InrFormatter.formatDecimal(km)} km ÷ ${InrFormatter.formatDecimal(mileage)} km/L = ${InrFormatter.formatDecimal(dailyLitres, 2)} L",
-                "Daily cost = ${InrFormatter.formatDecimal(dailyLitres, 2)} L × ₹${InrFormatter.formatDecimal(price)} = ${InrFormatter.format(dailyCost)}",
-                "Annual cost (365 days) = ${InrFormatter.format(annualCost)}"
+                "Daily cost = ${InrFormatter.formatDecimal(dailyLitres, 2)} L × ₹${InrFormatter.formatDecimal(price, 2)} = ${InrFormatter.format(dailyCost)}",
+                "Annual cost (365 days) = ${InrFormatter.format(annualCost)}; Monthly avg. = Annual ÷ 12 = ${InrFormatter.format(monthlyCost)} (~30.42 days/mo)"
             ),
             bars = (1..5).map { yr -> ChartBarPoint("Y$yr", annualCost * yr) },
             primaryLegend = "Cumulative Fuel Cost",
@@ -239,38 +257,46 @@ object CalculatorEngines {
         )
     }
 
-    fun calculateEvCharging(dailyKm: Double, rangePerChargeKm: Double, batteryKwh: Double, electricityRate: Double): CalculatorResult {
+    fun calculateEvCharging(
+        dailyKm: Double,
+        rangePerChargeKm: Double,
+        batteryKwh: Double,
+        electricityRate: Double,
+        petrolPricePerL: Double = 105.0
+    ): CalculatorResult {
         val km = dailyKm.coerceIn(1.0, 500.0)
         val range = rangePerChargeKm.coerceIn(20.0, 700.0)
         val kwh = batteryKwh.coerceIn(1.0, 120.0)
         val rate = electricityRate.coerceIn(1.0, 30.0)
+        val petrolPrice = petrolPricePerL.coerceIn(20.0, 200.0)
         val efficiencyKmPerKwh = range / kwh
         val dailyKwh = km / efficiencyKmPerKwh
         val dailyCost = dailyKwh * rate
-        val annualEv = dailyCost * 365
-        // Comparable petrol scooter/car assumption clearly disclosed in steps
+        val annualEv = dailyCost * 365.0
+        val monthlyEv = annualEv / 12.0
+        // Comparable petrol scooter/car benchmark using the user's selected petrol price
         val petrolRefMileage = if (kwh > 10) 15.0 else 45.0
-        val annualPetrolRef = (km / petrolRefMileage) * 105.0 * 365
+        val annualPetrolRef = (km / petrolRefMileage) * petrolPrice * 365.0
         val annualSavings = (annualPetrolRef - annualEv).coerceAtLeast(0.0)
 
         return CalculatorResult(
             headlineLabel = "Annual EV Charging",
             headlineValue = InrFormatter.format(annualEv),
             metrics = listOf(
-                "Monthly Charging" to InrFormatter.format(dailyCost * 30),
+                "Monthly Avg. (÷12)" to InrFormatter.format(monthlyEv),
                 "Cost per km" to "₹${InrFormatter.formatDecimal(rate / efficiencyKmPerKwh, 2)}",
                 "Full Charge Cost" to InrFormatter.format(kwh * rate),
                 "Est. Annual Savings" to InrFormatter.format(annualSavings)
             ),
             steps = listOf(
                 "Efficiency = ${InrFormatter.formatDecimal(range)} km ÷ ${InrFormatter.formatDecimal(kwh)} kWh = ${InrFormatter.formatDecimal(efficiencyKmPerKwh, 1)} km/kWh",
-                "Daily energy = ${InrFormatter.formatDecimal(km)} km ÷ ${InrFormatter.formatDecimal(efficiencyKmPerKwh, 1)} = ${InrFormatter.formatDecimal(dailyKwh, 2)} kWh",
-                "Annual EV cost = ${InrFormatter.format(annualEv)} vs ~${InrFormatter.format(annualPetrolRef)} petrol benchmark (₹105/L, ${petrolRefMileage.toInt()} km/L)"
+                "Daily energy = ${InrFormatter.formatDecimal(km)} km ÷ ${InrFormatter.formatDecimal(efficiencyKmPerKwh, 1)} = ${InrFormatter.formatDecimal(dailyKwh, 2)} kWh (${InrFormatter.format(monthlyEv)}/mo avg)",
+                "Annual EV cost = ${InrFormatter.format(annualEv)} vs ${InrFormatter.format(annualPetrolRef)} petrol benchmark (₹${InrFormatter.formatDecimal(petrolPrice, 2)}/L, ${petrolRefMileage.toInt()} km/L)"
             ),
             bars = (1..5).map { yr -> ChartBarPoint("Y$yr", annualEv * yr, annualPetrolRef * yr) },
             primaryLegend = "EV Charging",
             secondaryLegend = "Petrol Ref.",
-            summaryForHistory = "EV ${InrFormatter.format(annualEv)}/yr vs Petrol ${InrFormatter.format(annualPetrolRef)}/yr"
+            summaryForHistory = "EV ${InrFormatter.format(annualEv)}/yr vs Petrol ${InrFormatter.format(annualPetrolRef)}/yr @ ₹${InrFormatter.formatDecimal(petrolPrice)}/L"
         )
     }
 
@@ -413,15 +439,15 @@ object CalculatorEngines {
             headlineLabel = "Monthly Savings",
             headlineValue = InrFormatter.format(savingsAmt),
             metrics = listOf(
-                "Needs (${nPct.toInt()}%)" to InrFormatter.format(needsAmt),
-                "Wants (${wPct.toInt()}%)" to InrFormatter.format(wantsAmt),
-                "Savings (${sPct.toInt()}%)" to InrFormatter.format(savingsAmt),
+                "Needs (${InrFormatter.formatDecimal(nPct, 1)}%)" to InrFormatter.format(needsAmt),
+                "Wants (${InrFormatter.formatDecimal(wPct, 1)}%)" to InrFormatter.format(wantsAmt),
+                "Savings (${InrFormatter.formatDecimal(sPct, 1)}%)" to InrFormatter.format(savingsAmt),
                 "Annual Savings" to InrFormatter.format(savingsAmt * 12)
             ),
             steps = listOf(
-                "Needs = ${nPct.toInt()}% × ${InrFormatter.format(income)} = ${InrFormatter.format(needsAmt)}",
-                "Wants = ${wPct.toInt()}% × ${InrFormatter.format(income)} = ${InrFormatter.format(wantsAmt)}",
-                "Savings = ${sPct.toInt()}% × ${InrFormatter.format(income)} = ${InrFormatter.format(savingsAmt)}"
+                "Needs = ${InrFormatter.formatDecimal(nPct, 1)}% × ${InrFormatter.format(income)} = ${InrFormatter.format(needsAmt)}",
+                "Wants = ${InrFormatter.formatDecimal(wPct, 1)}% × ${InrFormatter.format(income)} = ${InrFormatter.format(wantsAmt)}",
+                "Savings = ${InrFormatter.formatDecimal(sPct, 1)}% × ${InrFormatter.format(income)} = ${InrFormatter.format(savingsAmt)}"
             ),
             bars = listOf(
                 ChartBarPoint("Needs", needsAmt),
@@ -429,7 +455,7 @@ object CalculatorEngines {
                 ChartBarPoint("Savings", savingsAmt)
             ),
             primaryLegend = "Monthly Allocation (₹)",
-            summaryForHistory = "Budget ${InrFormatter.format(income)}: Save ${InrFormatter.format(savingsAmt)}/mo (${sPct.toInt()}%)"
+            summaryForHistory = "Budget ${InrFormatter.format(income)}: Save ${InrFormatter.format(savingsAmt)}/mo (${InrFormatter.formatDecimal(sPct, 1)}%)"
         )
     }
 
@@ -474,14 +500,17 @@ object CalculatorEngines {
         loanRatePct: Double,
         monthlyRent: Double,
         rentEscalationPct: Double,
-        years: Double
+        years: Double,
+        loanTenureYears: Double = 20.0
     ): CalculatorResult {
         val price = propertyPrice.coerceAtLeast(500000.0)
-        val dp = price * (downPaymentPct.coerceIn(10.0, 60.0) / 100.0)
+        val clampedDpPct = downPaymentPct.coerceIn(10.0, 60.0)
+        val dp = price * (clampedDpPct / 100.0)
         val loan = (price - dp).coerceAtLeast(0.0)
         val r = (loanRatePct.coerceIn(4.0, 18.0)) / 12.0 / 100.0
-        val yrs = years.coerceIn(3.0, 30.0).toInt()
-        val loanMonths = 20 * 12
+        val yrs = kotlin.math.round(years.coerceIn(3.0, 30.0)).toInt()
+        val loanYrs = kotlin.math.round(loanTenureYears.coerceIn(1.0, 30.0)).toInt()
+        val loanMonths = loanYrs * 12
         val factor = (1 + r).pow(loanMonths)
         val emi = if (loan > 0) loan * r * factor / (factor - 1) else 0.0
         val maintPerMonth = price * 0.008 / 12.0 // illustrative ~0.8%/yr maintenance & society dues
@@ -493,9 +522,12 @@ object CalculatorEngines {
         val bars = mutableListOf<ChartBarPoint>()
         val step = max(1, ceil(yrs / 6.0).toInt())
 
+        var remainingLoanMonths = loanMonths
         for (yr in 1..yrs) {
             cumulRent += currentRent * 12.0
-            cumulBuyCashOut += (emi + maintPerMonth) * 12.0
+            val emiMonthsThisYear = minOf(12, remainingLoanMonths).coerceAtLeast(0)
+            cumulBuyCashOut += (emi * emiMonthsThisYear) + (maintPerMonth * 12.0)
+            remainingLoanMonths = (remainingLoanMonths - emiMonthsThisYear).coerceAtLeast(0)
             currentRent *= (1 + esc)
             if (yr % step == 0 || yr == yrs) {
                 bars.add(ChartBarPoint("Y$yr", cumulRent, cumulBuyCashOut))
@@ -506,6 +538,7 @@ object CalculatorEngines {
         val oppPortfolio = (dp + price * 0.06) * (1.09).pow(yrs)
         val netDiff = cumulBuyCashOut - cumulRent
         val verdict = if (cumulRent < cumulBuyCashOut * 0.6) "Renting preserves cash" else "Compare equity growth"
+        val paidOffNote = if (yrs > loanYrs) " EMI stops after year $loanYrs; years ${loanYrs + 1}–$yrs include maintenance only." else ""
 
         return CalculatorResult(
             headlineLabel = "Est. Monthly EMI",
@@ -517,15 +550,15 @@ object CalculatorEngines {
                 "Down Payment @ 9%" to InrFormatter.format(oppPortfolio)
             ),
             steps = listOf(
-                "Down payment = ${InrFormatter.format(dp)} + ~6% registration (${InrFormatter.format(price * 0.06)}) benchmark",
-                "20-yr home loan EMI on ${InrFormatter.format(loan)} @ ${InrFormatter.formatDecimal(loanRatePct)}% = ${InrFormatter.format(emi)}/mo",
-                "Rent starts at ${InrFormatter.format(monthlyRent)}/mo with ${InrFormatter.formatDecimal(rentEscalationPct)}%/yr hike → ${InrFormatter.format(cumulRent)} over $yrs yrs",
+                "Down payment (${InrFormatter.formatDecimal(clampedDpPct, 1)}%) = ${InrFormatter.format(dp)} + ~6% registration (${InrFormatter.format(price * 0.06)})",
+                "$loanYrs-yr home loan EMI on ${InrFormatter.format(loan)} @ ${InrFormatter.formatDecimal(loanRatePct, 1)}% = ${InrFormatter.format(emi)}/mo.$paidOffNote",
+                "Rent starts at ${InrFormatter.format(monthlyRent)}/mo with ${InrFormatter.formatDecimal(rentEscalationPct, 1)}%/yr hike → ${InrFormatter.format(cumulRent)} over $yrs yrs",
                 "Note: Does not assume property appreciation—verify local circle rate & rental yield ($verdict)."
             ),
             bars = bars,
             primaryLegend = "Cumul. Rent",
             secondaryLegend = "Cumul. Buy Outflow",
-            summaryForHistory = "Rent ${InrFormatter.formatCompact(cumulRent)} vs Buy ${InrFormatter.formatCompact(cumulBuyCashOut)} over $yrs yrs"
+            summaryForHistory = "Rent ${InrFormatter.formatCompact(cumulRent)} vs Buy ${InrFormatter.formatCompact(cumulBuyCashOut)} over $yrs yrs ($loanYrs-yr loan)"
         )
     }
 
@@ -537,7 +570,7 @@ object CalculatorEngines {
         savingsReturnPct: Double
     ): CalculatorResult {
         val price = itemPrice.coerceAtLeast(1000.0)
-        val n = tenureMonths.coerceIn(3.0, 60.0).toInt()
+        val n = kotlin.math.round(tenureMonths.coerceIn(3.0, 60.0)).toInt()
         val r = emiRatePct.coerceIn(0.0, 36.0) / 12.0 / 100.0
         val emi = if (r == 0.0) price / n else {
             val f = (1 + r).pow(n)
@@ -546,9 +579,11 @@ object CalculatorEngines {
         val totalInterest = (emi * n) - price
         val gstOnInterest = totalInterest * 0.18 // GST applies on interest portion of credit card EMIs in India
         val emiTotalCost = price + totalInterest + processingFeeInr + gstOnInterest
-        // If buying on EMI, cash kept in bank/liquid fund earns approximate return over average balance
+        // Exact declining-balance average fraction for equal monthly repayments over n months:
+        // (n + 1) / (2 * n) — equals 0.5417 for a 12-month tenure (why 0.54 is commonly cited as a shortcut).
+        val avgBalanceFactor = (n + 1.0) / (2.0 * n)
         val avgReturn = savingsReturnPct.coerceIn(0.0, 15.0) / 100.0
-        val interestEarnedOnCash = price * avgReturn * (n / 12.0) * 0.54
+        val interestEarnedOnCash = price * avgReturn * (n / 12.0) * avgBalanceFactor
         val effectiveCashAdvantage = emiTotalCost - (price + interestEarnedOnCash)
         val verdict = if (effectiveCashAdvantage > 0) "Pay Cash Saves ${InrFormatter.format(effectiveCashAdvantage)}"
         else "EMI Saves ${InrFormatter.format(-effectiveCashAdvantage)}"
@@ -563,9 +598,9 @@ object CalculatorEngines {
                 "Net Verdict" to verdict
             ),
             steps = listOf(
-                "EMI = ${InrFormatter.format(emi)}/mo for $n months @ ${InrFormatter.formatDecimal(emiRatePct)}% p.a.",
+                "EMI = ${InrFormatter.format(emi)}/mo for $n months @ ${InrFormatter.formatDecimal(emiRatePct, 1)}% p.a.",
                 "Interest = ${InrFormatter.format(totalInterest)} + 18% GST on card EMI interest (${InrFormatter.format(gstOnInterest)}) + fee (${InrFormatter.format(processingFeeInr)})",
-                "Est. earnings if cash stayed invested @ ${InrFormatter.formatDecimal(savingsReturnPct)}% ≈ ${InrFormatter.format(interestEarnedOnCash)}",
+                "Declining-balance average factor = (n + 1) ÷ (2n) = ${InrFormatter.formatDecimal(avgBalanceFactor, 4)} (≈0.54 for 12 mo). Cash kept invested @ ${InrFormatter.formatDecimal(savingsReturnPct, 1)}% earns ≈ ${InrFormatter.format(interestEarnedOnCash)}.",
                 "Verify if 'No-Cost EMI' hides an upfront discount loss or processing fee + GST."
             ),
             bars = listOf(
@@ -586,8 +621,9 @@ object CalculatorEngines {
     ): CalculatorResult {
         val area = builtUpAreaSqFt.coerceIn(200.0, 20000.0)
         val rate = ratePerSqFt.coerceIn(1000.0, 6000.0)
+        val clampedContingencyPct = contingencyPct.coerceIn(0.0, 25.0)
         val baseCost = area * rate
-        val contingency = baseCost * (contingencyPct.coerceIn(0.0, 25.0) / 100.0)
+        val contingency = baseCost * (clampedContingencyPct / 100.0)
         val total = baseCost + contingency
 
         // Illustrative Indian residential cost breakdown ratios
@@ -601,14 +637,14 @@ object CalculatorEngines {
             headlineValue = InrFormatter.format(total),
             metrics = listOf(
                 "Base Cost" to InrFormatter.format(baseCost),
-                "Contingency (${contingencyPct.toInt()}%)" to InrFormatter.format(contingency),
+                "Contingency (${InrFormatter.formatDecimal(clampedContingencyPct, 1)}%)" to InrFormatter.format(contingency),
                 "Structure (42%)" to InrFormatter.format(structure),
                 "Finishing (28%)" to InrFormatter.format(finishing)
             ),
             steps = listOf(
                 "Base = ${area.toInt()} sq ft × ₹${rate.toInt()}/sq ft = ${InrFormatter.format(baseCost)}",
                 "MEP (Electrical & Plumbing ~16%) = ${InrFormatter.format(electricalPlumbing)}; Design/Approvals (~14%) = ${InrFormatter.format(designMisc)}",
-                "Contingency buffer (${contingencyPct.toInt()}%) = ${InrFormatter.format(contingency)}",
+                "Contingency buffer (${InrFormatter.formatDecimal(clampedContingencyPct, 1)}%) = ${InrFormatter.format(contingency)}",
                 "Indicative rate guide: Basic ₹1,500–1,800 | Standard ₹1,900–2,400 | Premium ₹2,500+/sq ft (city varies)."
             ),
             bars = listOf(
@@ -684,8 +720,7 @@ object CalculatorEngines {
         val paybackMonths = if (netProfit > 0) setup / netProfit else -1.0
 
         val bars = (1..6).map { mo ->
-            val cumulNet = (netProfit * mo) - setup
-            ChartBarPoint("M$mo", (rev * mo), ((variableCost + fixed) * mo) + if (mo == 1) setup else 0.0)
+            ChartBarPoint("M$mo", rev * mo, (variableCost + fixed) * mo + setup)
         }
 
         return CalculatorResult(
@@ -698,14 +733,14 @@ object CalculatorEngines {
                 "Variable Cost" to InrFormatter.format(variableCost)
             ),
             steps = listOf(
-                "Gross profit = Revenue (${InrFormatter.format(rev)}) − Variable ${varPct.toInt()}% (${InrFormatter.format(variableCost)}) = ${InrFormatter.format(grossProfit)}",
+                "Gross profit = Revenue (${InrFormatter.format(rev)}) − Variable ${InrFormatter.formatDecimal(varPct, 1)}% (${InrFormatter.format(variableCost)}) = ${InrFormatter.format(grossProfit)}",
                 "Net profit = Gross − Fixed (${InrFormatter.format(fixed)}) = ${InrFormatter.format(netProfit)}",
-                "Break-even monthly revenue = Fixed ÷ (1 − Variable%) = ${InrFormatter.format(breakEvenRevenue)}",
-                "Note: Add GST compliance, working capital & owner salary to stress-test runway."
+                "Cumulative cost in chart = Setup (${InrFormatter.format(setup)}) + (Fixed + Variable) × Months",
+                "Break-even monthly revenue = Fixed ÷ (1 − Variable%) = ${InrFormatter.format(breakEvenRevenue)}. Add GST compliance & owner salary to stress-test runway."
             ),
             bars = bars,
             primaryLegend = "Cumul. Revenue",
-            secondaryLegend = "Cumul. Cost",
+            secondaryLegend = "Cumul. Cost (incl. Setup)",
             summaryForHistory = "Margin ${InrFormatter.formatDecimal(marginPct, 1)}% • Profit ${InrFormatter.format(netProfit)}/mo"
         )
     }
@@ -721,7 +756,8 @@ object CalculatorEngines {
         val downPayment = price * (dpPct / 100.0)
         val loanAmount = (price - downPayment).coerceAtLeast(0.0)
         val r = interestRatePct.coerceIn(1.0, 24.0) / 12.0 / 100.0
-        val months = (tenureYears.coerceIn(1.0, 10.0) * 12.0).toInt()
+        val months = kotlin.math.round(tenureYears.coerceIn(1.0, 10.0) * 12.0).toInt().coerceAtLeast(1)
+        val tenureLabel = formatTenureYearsAndMonths(months)
         val emi = if (loanAmount == 0.0) 0.0 else {
             val f = (1 + r).pow(months)
             loanAmount * r * f / (f - 1)
@@ -739,9 +775,9 @@ object CalculatorEngines {
                 "Total Paid" to InrFormatter.format(totalCost)
             ),
             steps = listOf(
-                "Down payment = ${dpPct.toInt()}% × ${InrFormatter.format(price)} = ${InrFormatter.format(downPayment)}",
+                "Down payment = ${InrFormatter.formatDecimal(dpPct, 1)}% × ${InrFormatter.format(price)} = ${InrFormatter.format(downPayment)}",
                 "Loan financed = ${InrFormatter.format(price)} − ${InrFormatter.format(downPayment)} = ${InrFormatter.format(loanAmount)}",
-                "EMI for $months months @ ${InrFormatter.formatDecimal(interestRatePct)}% = ${InrFormatter.format(emi)}/mo",
+                "EMI for $tenureLabel ($months months) @ ${InrFormatter.formatDecimal(interestRatePct, 1)}% = ${InrFormatter.format(emi)}/mo",
                 "Higher down payment lowers both EMI and lifetime interest burden."
             ),
             bars = listOf(
@@ -754,6 +790,21 @@ object CalculatorEngines {
         )
     }
 
+    /**
+     * Calculates official PM Surya Ghar: Muft Bijli Yojana residential subsidy:
+     * - Up to 2 kW: ₹30,000 per kW (pro-rated proportionally)
+     * - Above 2 kW up to 3 kW: ₹60,000 + ₹18,000 per additional kW
+     * - Above 3 kW: capped at ₹78,000 maximum per residential household
+     */
+    fun calculatePmSuryaGharSubsidy(systemKw: Double): Double {
+        val kw = systemKw.coerceAtLeast(0.0)
+        return when {
+            kw <= 2.0 -> kw * 30_000.0
+            kw <= 3.0 -> 60_000.0 + (kw - 2.0) * 18_000.0
+            else -> 78_000.0
+        }
+    }
+
     fun calculateSolarPayback(
         systemKw: Double,
         costPerKwInr: Double,
@@ -762,14 +813,9 @@ object CalculatorEngines {
     ): CalculatorResult {
         val kw = systemKw.coerceIn(1.0, 10.0)
         val grossCost = kw * costPerKwInr.coerceIn(35000.0, 90000.0)
-        // Verified PM Surya Ghar residential subsidy: ₹30k (1 kW), ₹60k (2 kW), capped at ₹78k (3 kW+)
-        val subsidy = when {
-            kw < 1.5 -> 30000.0
-            kw < 2.5 -> 60000.0
-            else -> 78000.0
-        }
+        val subsidy = calculatePmSuryaGharSubsidy(kw)
         val netCost = (grossCost - subsidy).coerceAtLeast(10000.0)
-        val annualGenUnits = kw * 120.0 * 12.0 // ~120 units/kW/month conservative average
+        val annualGenUnits = kw * 120.0 * 12.0 // ~120 units/kW/month conservative India average
         val annualBillCap = monthlyBillInr * 12.0
         val annualSavings = (annualGenUnits * tariffPerUnit).coerceAtMost(annualBillCap * 1.05)
         val paybackYears = if (annualSavings > 0) netCost / annualSavings else 0.0
@@ -790,14 +836,14 @@ object CalculatorEngines {
             ),
             steps = listOf(
                 "Gross cost = ${InrFormatter.formatDecimal(kw, 1)} kW × ${InrFormatter.format(costPerKwInr)} = ${InrFormatter.format(grossCost)}",
-                "Residential PM Surya Ghar DBT subsidy cap applied: ${InrFormatter.format(subsidy)} (verify eligibility at pmsuryaghar.gov.in)",
-                "Est. annual generation ≈ ${annualGenUnits.toInt()} units → ~${InrFormatter.format(annualSavings)}/yr saved",
-                "Payback = Net Cost ÷ Annual Savings = ${InrFormatter.formatDecimal(paybackYears, 1)} years (25-yr typical panel warranty)."
+                "Official PM Surya Ghar slab: ₹30,000/kW up to 2 kW, +₹18,000/kW for 2–3 kW, max ₹78,000 (>3 kW) → ${InrFormatter.format(subsidy)}",
+                "Eligibility: Grid-connected residential homes only using DCR modules via empanelled vendors on pmsuryaghar.gov.in (commercial/industrial ineligible).",
+                "Assumed generation ≈ 120 units/kW/mo (${annualGenUnits.toInt()} units/yr), capped at ~105% of current bill → ~${InrFormatter.format(annualSavings)}/yr saved; payback ≈ ${InrFormatter.formatDecimal(paybackYears, 1)} yrs."
             ),
             bars = bars,
             primaryLegend = "Cumul. Savings",
             secondaryLegend = "Net Cost",
-            summaryForHistory = "${InrFormatter.formatDecimal(kw, 1)} kW solar payback ${InrFormatter.formatDecimal(paybackYears, 1)} yrs (after ₹${(subsidy / 1000).toInt()}k subsidy)"
+            summaryForHistory = "${InrFormatter.formatDecimal(kw, 1)} kW solar payback ${InrFormatter.formatDecimal(paybackYears, 1)} yrs (after ${InrFormatter.format(subsidy)} subsidy)"
         )
     }
 
@@ -835,6 +881,146 @@ object CalculatorEngines {
             bars = (1..5).map { yr -> ChartBarPoint("Y$yr", yearlyCost * yr) },
             primaryLegend = "Cumulative Power Cost (₹)",
             summaryForHistory = "${watts.toInt()}W × ${InrFormatter.formatDecimal(hours, 1)}h/d → ${InrFormatter.format(yearlyCost)}/yr"
+        )
+    }
+
+    fun calculateStudyBudget(
+        annualTuitionInr: Double,
+        monthlyLivingInr: Double,
+        annualSuppliesInr: Double,
+        durationYears: Double
+    ): CalculatorResult {
+        val tuition = annualTuitionInr.coerceAtLeast(0.0)
+        val livingMonthly = monthlyLivingInr.coerceAtLeast(0.0)
+        val supplies = annualSuppliesInr.coerceAtLeast(0.0)
+        val yrs = durationYears.coerceIn(1.0, 6.0).toInt()
+
+        val totalTuition = tuition * yrs
+        val totalLiving = livingMonthly * 12.0 * yrs
+        val totalSupplies = supplies * yrs
+        val grandTotal = totalTuition + totalLiving + totalSupplies
+        val monthlyAvg = grandTotal / (yrs * 12.0)
+        val tuitionShare = if (grandTotal > 0) (totalTuition / grandTotal) * 100.0 else 0.0
+
+        val bars = (1..yrs).map { yr ->
+            ChartBarPoint(
+                label = "Y$yr",
+                primary = tuition,
+                secondary = (livingMonthly * 12.0) + supplies
+            )
+        }
+
+        return CalculatorResult(
+            headlineLabel = "Total Study Budget",
+            headlineValue = InrFormatter.format(grandTotal),
+            metrics = listOf(
+                "Monthly Average" to InrFormatter.format(monthlyAvg),
+                "Tuition Total" to InrFormatter.format(totalTuition),
+                "Living & Hostel" to InrFormatter.format(totalLiving),
+                "Books / Tech (${InrFormatter.formatDecimal(tuitionShare, 0)}% fee)" to InrFormatter.format(totalSupplies)
+            ),
+            steps = listOf(
+                "Tuition = ${InrFormatter.format(tuition)} × $yrs yrs = ${InrFormatter.format(totalTuition)}",
+                "Hostel/PG & food = ${InrFormatter.format(livingMonthly)} × ${yrs * 12} mo = ${InrFormatter.format(totalLiving)}",
+                "Books, laptop & exam fees = ${InrFormatter.format(supplies)} × $yrs yrs = ${InrFormatter.format(totalSupplies)}",
+                "Total $yrs-yr study budget = ${InrFormatter.format(grandTotal)} (${InrFormatter.format(monthlyAvg)}/month avg)"
+            ),
+            bars = bars,
+            primaryLegend = "Tuition",
+            secondaryLegend = "Living + Supplies",
+            summaryForHistory = "Study budget ${InrFormatter.formatCompact(grandTotal)} for $yrs yrs (${InrFormatter.format(monthlyAvg)}/mo)"
+        )
+    }
+
+    fun calculateCourseFeeComparison(
+        optionAFeeInr: Double,
+        optionBFeeInr: Double,
+        annualExtrasInr: Double,
+        durationYears: Double
+    ): CalculatorResult {
+        val feeA = optionAFeeInr.coerceAtLeast(0.0)
+        val feeB = optionBFeeInr.coerceAtLeast(0.0)
+        val extrasPerYr = annualExtrasInr.coerceAtLeast(0.0)
+        val yrs = durationYears.coerceIn(1.0, 6.0).toInt()
+        val extrasTotal = extrasPerYr * yrs
+
+        val totalA = feeA + extrasTotal
+        val totalB = feeB + extrasTotal
+        val diff = kotlin.math.abs(totalA - totalB)
+        val winnerLabel = when {
+            totalA < totalB -> "Option A Saves"
+            totalB < totalA -> "Option B Saves"
+            else -> "Both Equal"
+        }
+        val pctDiff = when {
+            max(totalA, totalB) > 0 -> (diff / max(totalA, totalB)) * 100.0
+            else -> 0.0
+        }
+
+        return CalculatorResult(
+            headlineLabel = winnerLabel,
+            headlineValue = InrFormatter.format(diff),
+            metrics = listOf(
+                "Option A Total" to InrFormatter.format(totalA),
+                "Option B Total" to InrFormatter.format(totalB),
+                "Fee Difference" to "${InrFormatter.formatDecimal(pctDiff, 1)}%",
+                "Per-Year Extras" to InrFormatter.format(extrasPerYr)
+            ),
+            steps = listOf(
+                "Shared hostel/exam/travel extras = ${InrFormatter.format(extrasPerYr)} × $yrs yrs = ${InrFormatter.format(extrasTotal)}",
+                "Option A all-in cost = ${InrFormatter.format(feeA)} + ${InrFormatter.format(extrasTotal)} = ${InrFormatter.format(totalA)}",
+                "Option B all-in cost = ${InrFormatter.format(feeB)} + ${InrFormatter.format(extrasTotal)} = ${InrFormatter.format(totalB)}",
+                "Difference = ${InrFormatter.format(diff)} (${InrFormatter.formatDecimal(pctDiff, 1)}% lower for the cheaper option)"
+            ),
+            bars = listOf(
+                ChartBarPoint("Option A", feeA, extrasTotal),
+                ChartBarPoint("Option B", feeB, extrasTotal)
+            ),
+            primaryLegend = "Course Fee",
+            secondaryLegend = "Extras ($yrs yrs)",
+            summaryForHistory = "Course compare: A ${InrFormatter.formatCompact(totalA)} vs B ${InrFormatter.formatCompact(totalB)} (diff ${InrFormatter.formatCompact(diff)})"
+        )
+    }
+
+    fun calculateScholarship(
+        totalFeeInr: Double,
+        scholarshipPct: Double,
+        fixedGrantInr: Double,
+        durationYears: Double
+    ): CalculatorResult {
+        val totalFee = totalFeeInr.coerceAtLeast(1000.0)
+        val pct = scholarshipPct.coerceIn(0.0, 100.0)
+        val grant = fixedGrantInr.coerceAtLeast(0.0)
+        val yrs = durationYears.coerceIn(1.0, 6.0).toInt()
+
+        val pctWaiver = totalFee * (pct / 100.0)
+        val totalSavings = (pctWaiver + grant).coerceAtMost(totalFee)
+        val netPayable = (totalFee - totalSavings).coerceAtLeast(0.0)
+        val annualOutOfPocket = netPayable / yrs
+        val effectiveDiscountPct = (totalSavings / totalFee) * 100.0
+
+        return CalculatorResult(
+            headlineLabel = "Net Fee Payable",
+            headlineValue = InrFormatter.format(netPayable),
+            metrics = listOf(
+                "Total Savings" to InrFormatter.format(totalSavings),
+                "Effective Waiver" to "${InrFormatter.formatDecimal(effectiveDiscountPct, 1)}%",
+                "Yearly Fee Left" to InrFormatter.format(annualOutOfPocket),
+                "Monthly Equiv." to InrFormatter.format(netPayable / (yrs * 12.0))
+            ),
+            steps = listOf(
+                "Gross course fee = ${InrFormatter.format(totalFee)} over $yrs yrs",
+                "Scholarship waiver (${InrFormatter.formatDecimal(pct, 1)}%) = ${InrFormatter.format(pctWaiver)}",
+                "Plus fixed grant/stipend = ${InrFormatter.format(grant)} → total aid capped at ${InrFormatter.format(totalSavings)}",
+                "Net payable = ${InrFormatter.format(totalFee)} − ${InrFormatter.format(totalSavings)} = ${InrFormatter.format(netPayable)} (${InrFormatter.format(annualOutOfPocket)}/yr)"
+            ),
+            bars = listOf(
+                ChartBarPoint("Gross", totalFee),
+                ChartBarPoint("Net + Aid", netPayable, totalSavings)
+            ),
+            primaryLegend = "Payable Fee",
+            secondaryLegend = "Scholarship Aid",
+            summaryForHistory = "Fee ${InrFormatter.formatCompact(totalFee)} − ${InrFormatter.formatCompact(totalSavings)} aid = ${InrFormatter.formatCompact(netPayable)}"
         )
     }
 }

@@ -49,7 +49,7 @@ fun attemptAutoSignIn(
     val hasUser = try {
         Firebase.auth.currentUser != null
     } catch (e: Exception) {
-        Log.w("Auth", "FirebaseAuth unavailable during auto sign-in: ${e.message}")
+        Log.w("Auth", "FirebaseAuth unavailable during auto sign-in: ${e::class.java.simpleName}")
         onUnauthenticated()
         return
     }
@@ -124,14 +124,52 @@ fun onGoogleSignInClicked(
                 onAuthError("Unexpected credential type received.")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
+            Log.w("Auth", "Google Sign-In flow cancelled or dismissed")
             onAuthCancelled()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Sign in failed. Please try again.")
+            Log.e("Auth", "Google Sign-In failed: ${e::class.java.simpleName}")
+            onAuthError("Sign in failed. Please try again.")
         }
+    }
+}
+
+suspend fun reauthenticateWithGoogle(
+    context: Context,
+    credentialManager: CredentialManager
+): Result<Unit> {
+    val activity = context.findActivity()
+        ?: return Result.failure(IllegalStateException("Unable to verify identity without an Activity context."))
+    val clientId = resolveDefaultWebClientId(context)
+        ?: return Result.failure(IllegalStateException("Google Sign-In configuration missing."))
+    val user = try {
+        Firebase.auth.currentUser
+    } catch (e: Exception) {
+        return Result.failure(e)
+    } ?: return Result.failure(IllegalStateException("Not signed in."))
+
+    val option = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+    val request = GetCredentialRequest.Builder()
+        .addCredentialOption(option)
+        .build()
+
+    return try {
+        val credential = credentialManager.getCredential(activity, request).credential
+        if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+            val token = GoogleIdTokenCredential.createFrom(credential.data).idToken
+            user.reauthenticate(GoogleAuthProvider.getCredential(token, null)).await()
+            Result.success(Unit)
+        } else {
+            Result.failure(IllegalStateException("Unexpected credential type received."))
+        }
+    } catch (e: GetCredentialCancellationException) {
+        Result.failure(e)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e("Auth", "Google re-authentication failed: ${e::class.java.simpleName}")
+        Result.failure(e)
     }
 }
 
@@ -145,12 +183,12 @@ fun signOutUser(
             try {
                 credentialManager?.clearCredentialState(ClearCredentialStateRequest())
             } catch (e: Exception) {
-                Log.w("Auth", "Failed to clear credential state: ${e.message}")
+                Log.w("Auth", "Failed to clear credential state: ${e::class.java.simpleName}")
             } finally {
                 try {
                     Firebase.auth.signOut()
                 } catch (e: Exception) {
-                    Log.w("Auth", "Failed signing out of Firebase: ${e.message}")
+                    Log.w("Auth", "Failed signing out of Firebase: ${e::class.java.simpleName}")
                 }
                 onSignOutComplete()
             }

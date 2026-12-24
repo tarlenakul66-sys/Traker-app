@@ -1,11 +1,11 @@
 package com.example.firebase
 
 import android.util.Log
+import com.example.BuildConfig
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
-import org.json.JSONArray
 import org.json.JSONObject
 
 enum class OperationType(val value: String) {
@@ -17,6 +17,10 @@ enum class OperationType(val value: String) {
     WRITE("write"),
 }
 
+/**
+ * Formats and logs Firestore diagnostics without leaking emails, tokens, or personal identifiers
+ * into production logs or error messages.
+ */
 fun handleFirestoreError(
     exception: Throwable,
     operationType: OperationType,
@@ -27,35 +31,34 @@ fun handleFirestoreError(
         ?: causes.firstOrNull { it !is CancellationException }
         ?: exception
 
-    val currentUser = try {
-        Firebase.auth.currentUser
-    } catch (e: Exception) {
-        Log.w("FirestoreError", "Unable to read auth user while formatting error: ${e.message}")
-        null
+    val isSignedIn = try {
+        Firebase.auth.currentUser != null
+    } catch (_: Exception) {
+        false
     }
-    val providerInfoList = currentUser?.providerData?.map { provider ->
-        JSONObject().apply {
-            put("providerId", provider.providerId)
-            put("email", provider.email)
-        }
-    } ?: emptyList()
 
-    val authInfoJson = JSONObject().apply {
-        put("userId", currentUser?.uid)
-        put("email", currentUser?.email)
-        put("emailVerified", currentUser?.isEmailVerified)
-        put("tenantId", currentUser?.tenantId)
-        put("providerInfo", JSONArray(providerInfoList))
-    }
+    val errorCode = (rootError as? FirebaseFirestoreException)?.code?.name ?: rootError::class.java.simpleName
+    val safePath = sanitizeFirestorePath(path)
 
     val errorInfoJson = JSONObject().apply {
-        put("error", rootError.message ?: rootError.toString())
+        put("code", errorCode)
         put("operationType", operationType.value)
-        put("path", path)
-        put("authInfo", authInfoJson)
+        put("path", safePath)
+        put("isSignedIn", isSignedIn)
+        if (BuildConfig.DEBUG) {
+            put("debugDetail", rootError.message?.take(240).orEmpty())
+        }
     }
 
     val jsonString = errorInfoJson.toString()
-    Log.e("FirestoreError", "Firestore Error: $jsonString")
+    Log.e("FirestoreError", "Firestore operation failed: $jsonString")
     return jsonString
+}
+
+/** Redacts user UID path segments and email-like substrings so logs never expose PII. */
+internal fun sanitizeFirestorePath(path: String?): String {
+    if (path.isNullOrBlank()) return "unknown"
+    return path
+        .replace(Regex("""users/[^/]+"""), "users/<redacted>")
+        .replace(Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"""), "<redacted-email>")
 }

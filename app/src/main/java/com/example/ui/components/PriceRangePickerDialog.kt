@@ -90,14 +90,21 @@ fun PriceRangePickerDialog(
         val hi = initialMaxInr.coerceIn(config.minBoundInr, config.maxBoundInr).toFloat()
         mutableStateOf(minOf(lo, hi)..maxOf(lo, hi))
     }
+    var exactMinOverride by remember(config.categoryId, initialMinInr, initialMaxInr) {
+        mutableStateOf<Long?>(null)
+    }
+    var exactMaxOverride by remember(config.categoryId, initialMinInr, initialMaxInr) {
+        mutableStateOf<Long?>(null)
+    }
 
     val snap: (Float) -> Long = { value ->
         val step = config.stepInr.coerceAtLeast(1L)
         val raw = (value / step).roundToLong() * step
         raw.coerceIn(config.minBoundInr, config.maxBoundInr)
     }
-    val currentMin = snap(range.start)
-    val currentMax = snap(range.endInclusive)
+    val currentMin = exactMinOverride ?: snap(range.start)
+    val currentMax = exactMaxOverride ?: snap(range.endInclusive)
+    val boundRange = config.minBoundInr.toDouble()..config.maxBoundInr.toDouble()
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -165,7 +172,11 @@ fun PriceRangePickerDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     RangeSlider(
                         value = range,
-                        onValueChange = { range = it },
+                        onValueChange = {
+                            exactMinOverride = null
+                            exactMaxOverride = null
+                            range = it
+                        },
                         valueRange = config.minBoundInr.toFloat()..config.maxBoundInr.toFloat(),
                         colors = SliderDefaults.colors(
                             thumbColor = MaterialTheme.colorScheme.primary,
@@ -180,17 +191,44 @@ fun PriceRangePickerDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = InrFormatter.format(currentMin.toDouble()),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
+                        EditableValueChip(
+                            label = "Minimum Budget",
+                            valueText = InrFormatter.format(currentMin.toDouble()),
+                            value = currentMin.toDouble(),
+                            range = boundRange,
+                            textStyle = MaterialTheme.typography.labelLarge,
+                            allowDecimal = false,
+                            prefix = "₹",
+                            suffix = "",
+                            tagOverride = "budget_edit_min",
+                            onConfirmValue = { entered ->
+                                val newMin = entered.roundToLong().coerceIn(config.minBoundInr, config.maxBoundInr)
+                                val newMax = maxOf(currentMax, newMin)
+                                exactMinOverride = newMin
+                                if (newMax != currentMax) exactMaxOverride = newMax
+                                range = newMin.toFloat()..newMax.toFloat()
+                            }
                         )
-                        Text(
-                            text = InrFormatter.format(currentMax.toDouble()),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
+                        EditableValueChip(
+                            label = "Maximum Budget",
+                            valueText = InrFormatter.format(currentMax.toDouble()),
+                            value = currentMax.toDouble(),
+                            range = boundRange,
+                            textStyle = MaterialTheme.typography.labelLarge,
+                            allowDecimal = false,
+                            prefix = "₹",
+                            suffix = "",
+                            tagOverride = "budget_edit_max",
+                            onConfirmValue = { entered ->
+                                val newMax = entered.roundToLong().coerceIn(config.minBoundInr, config.maxBoundInr)
+                                val newMin = minOf(currentMin, newMax)
+                                exactMaxOverride = newMax
+                                if (newMin != currentMin) exactMinOverride = newMin
+                                range = newMin.toFloat()..newMax.toFloat()
+                            }
                         )
                     }
                 }
@@ -215,6 +253,8 @@ fun PriceRangePickerDialog(
                                     .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(50))
                                     .clickable {
+                                        exactMinOverride = null
+                                        exactMaxOverride = null
                                         range = config.minBoundInr.toFloat()..preset.toFloat()
                                     }
                                     .testTag("budget_preset_$preset"),

@@ -1,7 +1,11 @@
-name: Build Debug APK
+name: Test & Build Android APK
 
 on:
   push:
+    branches:
+      - main
+      - master
+  pull_request:
     branches:
       - main
       - master
@@ -11,14 +15,8 @@ permissions:
   contents: write
 
 jobs:
-  build-apk:
+  test-and-build:
     runs-on: ubuntu-latest
-
-    env:
-      APK_PATH: app/build/outputs/apk/debug/app-debug.apk
-      ARTIFACT_NAME: app-debug-apk
-      RELEASE_TAG: debug-build-${{ github.run_number }}-${{ github.run_attempt }}
-      RELEASE_ASSET: app-debug-run-${{ github.run_number }}-attempt-${{ github.run_attempt }}.apk
 
     steps:
       - name: Checkout repository
@@ -30,16 +28,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Verify active Java version
-        run: java -version
-
       - name: Setup Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
-
-      - name: Verify active Gradle version
-        run: gradle --version
 
       - name: Ensure Android SDK Platform 37 & Build-Tools
         run: |
@@ -62,44 +54,68 @@ jobs:
           fi
           if [ -d "${SDK_DIR}/platforms/android-37.0" ] && [ ! -e "${SDK_DIR}/platforms/android-37" ]; then
             ln -s "${SDK_DIR}/platforms/android-37.0" "${SDK_DIR}/platforms/android-37"
-            echo "Linked android-37 -> android-37.0"
           elif [ -d "${SDK_DIR}/platforms/android-37" ] && [ ! -e "${SDK_DIR}/platforms/android-37.0" ]; then
             ln -s "${SDK_DIR}/platforms/android-37" "${SDK_DIR}/platforms/android-37.0"
-            echo "Linked android-37.0 -> android-37"
           fi
-          echo "Installed platforms:"
-          ls -1 "${SDK_DIR}/platforms" || true
-          echo "Installed build-tools:"
-          ls -1 "${SDK_DIR}/build-tools" || true
 
-      - name: Check Firebase config files
+      - name: Restore Firebase google-services.json from secret (optional)
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
-          if [ -f app/google-services.json ]; then
-            echo "Found app/google-services.json"
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+            echo "GOOGLE_SERVICES_RESTORED=true" >> "$GITHUB_ENV"
+            echo "Restored app/google-services.json from GitHub Secret."
+          elif [ -f app/google-services.json ]; then
+            echo "GOOGLE_SERVICES_RESTORED=false" >> "$GITHUB_ENV"
+            echo "Found existing app/google-services.json in workspace."
           else
-            echo "::warning::app/google-services.json is missing; continuing with googleServices passthrough."
+            echo "GOOGLE_SERVICES_RESTORED=false" >> "$GITHUB_ENV"
+            echo "::warning::app/google-services.json is missing. Add GOOGLE_SERVICES_JSON_BASE64 secret for full Firebase builds."
           fi
 
-      - name: Create temporary debug keystore
+      - name: Run unit & Robolectric tests
+        run: gradle :app:testDebugUnitTest --stacktrace --no-daemon
+
+      - name: Detect persistent release signing secrets
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ ! -f debug.keystore ]; then
-            keytool -genkeypair \
-              -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-            echo "TEMP_KEYSTORE_CREATED=true" >> "$GITHUB_ENV"
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            KEYSTORE_FILE="${RUNNER_TEMP}/release.keystore"
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+            echo "HAS_RELEASE_SIGNING=true" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "Release signing secrets detected — will build signed release APK."
           else
-            echo "TEMP_KEYSTORE_CREATED=false" >> "$GITHUB_ENV"
+            echo "HAS_RELEASE_SIGNING=false" >> "$GITHUB_ENV"
+            echo "::warning::Release signing secrets not configured. Building debug CI verification APK instead of generating a throwaway release key."
           fi
 
-      - name: Build debug APK
-        run: gradle :app:assembleDebug --stacktrace --no-daemon
+      - name: Build signed Release APK
+        if: env.HAS_RELEASE_SIGNING == 'true'
+        env:
+          KEYSTORE_PATH: ${{ env.KEYSTORE_PATH }}
+          STORE_PASSWORD: ${{ env.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          gradle :app:assembleRelease --stacktrace --no-daemon
+          echo "BUILD_KIND=release" >> "$GITHUB_ENV"
+          echo "APK_PATH=app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_ENV"
+          echo "ARTIFACT_NAME=decidely-release-apk" >> "$GITHUB_ENV"
+
+      - name: Build Debug CI Verification APK (fallback when signing secrets are absent)
+        if: env.HAS_RELEASE_SIGNING != 'true'
+        run: |
+          gradle :app:assembleDebug --stacktrace --no-daemon
+          echo "BUILD_KIND=debug-ci" >> "$GITHUB_ENV"
+          echo "APK_PATH=app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_ENV"
+          echo "ARTIFACT_NAME=decidely-debug-ci-apk" >> "$GITHUB_ENV"
 
       - name: Verify APK output exists
         run: |
@@ -109,64 +125,55 @@ jobs:
           fi
           ls -lh "$APK_PATH"
 
-      - name: Upload APK as GitHub Actions artifact
+      - name: Upload APK artifact
         id: upload_artifact
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: ${{ env.ARTIFACT_NAME }}
+          path: ${{ env.APK_PATH }}
           if-no-files-found: error
 
-      - name: Prepare raw APK release asset
-        id: prepare_asset
-        run: |
-          TAG="debug-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
-          ASSET="app-debug-run-${GITHUB_RUN_NUMBER}-attempt-${GITHUB_RUN_ATTEMPT}.apk"
-          cp "$APK_PATH" "$ASSET"
-          echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
-          echo "RELEASE_ASSET=$ASSET" >> "$GITHUB_ENV"
-          ls -lh "$ASSET"
-
-      - name: Publish GitHub Release with direct APK asset
+      - name: Publish GitHub Release for signed Release APK
         id: publish_release
+        if: github.event_name != 'pull_request' && env.HAS_RELEASE_SIGNING == 'true'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$RELEASE_TAG" "$RELEASE_ASSET" \
+          TAG="release-v1.0.${GITHUB_RUN_NUMBER}"
+          ASSET="decidely-release-run-${GITHUB_RUN_NUMBER}.apk"
+          cp "$APK_PATH" "$ASSET"
+          gh release create "$TAG" "$ASSET" \
             --target "$GITHUB_SHA" \
-            --title "DECIDELY Debug APK (${RELEASE_TAG})" \
-            --notes "Automated debug APK build for commit ${GITHUB_SHA} (run #${GITHUB_RUN_NUMBER}, attempt #${GITHUB_RUN_ATTEMPT})." \
+            --title "DECIDELY Release APK (${TAG})" \
+            --notes "Automated signed release APK for commit ${GITHUB_SHA} (run #${GITHUB_RUN_NUMBER}). All unit & Robolectric tests passed." \
             --latest
+          rm -f "$ASSET"
 
-      - name: Remove temporary debug keystore
+      - name: Cleanup sensitive temporary files
         if: always()
         run: |
-          if [ "${TEMP_KEYSTORE_CREATED:-false}" = "true" ] && [ -f debug.keystore ]; then
-            rm -f debug.keystore
+          if [ -n "${KEYSTORE_PATH:-}" ] && [ -f "$KEYSTORE_PATH" ]; then
+            rm -f "$KEYSTORE_PATH"
           fi
-          if [ -n "${RELEASE_ASSET:-}" ] && [ -f "$RELEASE_ASSET" ]; then
-            rm -f "$RELEASE_ASSET"
+          if [ "${GOOGLE_SERVICES_RESTORED:-false}" = "true" ] && [ -f app/google-services.json ]; then
+            rm -f app/google-services.json
           fi
 
       - name: Write workflow summary
         if: always()
         run: |
           {
-            echo "## Debug APK Build Summary"
+            echo "## DECIDELY Android CI Summary"
             echo ""
-            echo "- **AGP version (from \`gradle/libs.versions.toml\`)**: \`9.1.1\`"
-            echo "- **Java version**: \`17\` (Temurin)"
-            echo "- **Gradle version**: \`9.3.1\` (wrapper not used)"
-            echo "- **Build command**: \`gradle :app:assembleDebug --stacktrace --no-daemon\`"
-            echo "- **APK path**: \`app/build/outputs/apk/debug/app-debug.apk\`"
-            echo "- **Actions artifact name**: \`app-debug-apk\` (upload outcome: \`${{ steps.upload_artifact.outcome }}\`)"
-            echo "- **Release tag**: \`${RELEASE_TAG}\`"
-            echo "- **Release asset filename**: \`${RELEASE_ASSET}\` (raw \`.apk\`, not a ZIP)"
-            echo "- **Release target SHA**: \`${GITHUB_SHA}\`"
-            if [ "${{ steps.publish_release.outcome }}" = "success" ]; then
-              echo "- **Release publishing status**: **Succeeded** — marked as latest release with directly downloadable \`.apk\` asset."
+            echo "- **Build Mode**: \`${BUILD_KIND:-unknown}\`"
+            echo "- **Unit Tests**: \`gradle :app:testDebugUnitTest --no-daemon\`"
+            echo "- **APK Path**: \`${APK_PATH:-none}\`"
+            echo "- **Artifact Name**: \`${ARTIFACT_NAME:-none}\` (outcome: \`${{ steps.upload_artifact.outcome }}\`)"
+            if [ "${HAS_RELEASE_SIGNING:-false}" = "true" ]; then
+              echo "- **Release Signing**: Persistent keystore from GitHub Secrets"
+              echo "- **Release Publish Outcome**: \`${{ steps.publish_release.outcome }}\`"
             else
-              echo "- **Release publishing status**: **Failed** (outcome: \`${{ steps.publish_release.outcome }}\`) — Actions artifact \`app-debug-apk\` remains available."
+              echo "- **Release Signing**: Not configured — add \`RELEASE_KEYSTORE_BASE64\`, \`KEYSTORE_PASSWORD\`, \`KEY_ALIAS\`, and \`KEY_PASSWORD\` secrets to produce signed release APKs."
             fi
           } >> "$GITHUB_STEP_SUMMARY"

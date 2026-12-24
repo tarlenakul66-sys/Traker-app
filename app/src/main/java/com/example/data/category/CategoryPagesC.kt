@@ -206,22 +206,24 @@ internal object CategoryPagesC {
             DecisionStep(3, "Test Free Basics", "Try 3–4 weeks of SWAYAM/NPTEL before paying big tuition."),
             DecisionStep(4, "Calculate Full Cost & ROI", "Sum tuition + hostel + living + loan interest vs realistic median salary."),
             DecisionStep(5, "Talk to Recent Alumni", "Ask honest questions about lab quality, faculty & real placements."),
-            DecisionStep(6, "Plan Funding & Scholarships", "Check NSP scholarships & start saving via Savings Goal calculator.")
+            DecisionStep(6, "Plan Funding & Scholarships", "Check NSP scholarships & estimate net fee with the Scholarship Calculator.")
         ),
-        calculatorIds = listOf("savings", "emi", "inflation", "compound"),
+        calculatorIds = listOf("study_budget", "course_fee_compare", "scholarship_calc"),
         linkedComparisonIds = listOf("laptop_under_45k"),
         topWebsites = listOf(
             RecommendedWebsite("UGC Official Portal", "UG", "ugc.gov.in", WebsiteType.OFFICIAL, "University Grants Commission regulating university recognition & online degrees.", "Verify university recognition, fake-university alerts & UGC-DEB online list.", "Mandatory check before enrolling in any Indian degree program.", "https://www.ugc.gov.in"),
             RecommendedWebsite("AICTE India", "AC", "aicte.gov.in", WebsiteType.OFFICIAL, "National statutory body approving engineering, technical & management institutes.", "Check approved colleges, scholarship info & curriculum updates.", "Essential check for B.Tech, diploma, MCA & MBA aspirants.", "https://www.aicte.gov.in"),
             RecommendedWebsite("NIRF Rankings", "NR", "nirfindia.org", WebsiteType.OFFICIAL, "Official Ministry of Education National Institutional Ranking Framework.", "Compare annual rankings across Overall, Engineering, Management & Colleges.", "Transparent metric-based government rankings (check multi-year trends).", "https://www.nirfindia.org"),
             RecommendedWebsite("SWAYAM Platform", "SW", "swayam.gov.in", WebsiteType.OFFICIAL, "Government of India free MOOC platform offering credit-transfer courses.", "Enroll free across school, UG, PG & skill subjects by top faculty.", "Best zero-cost way to explore fields & earn recognized credits.", "https://swayam.gov.in"),
-            RecommendedWebsite("NPTEL (IIT/IISc)", "NP", "nptel.ac.in", WebsiteType.OFFICIAL, "Joint IIT & IISc online technical education & certification portal.", "Study engineering, AI, programming & science directly from IIT professors.", "Widely respected technical depth at minimal optional exam fee.", "https://nptel.ac.in")
+            RecommendedWebsite("NPTEL (IIT/IISc)", "NP", "nptel.ac.in", WebsiteType.OFFICIAL, "Joint IIT & IISc online technical education & certification portal.", "Study engineering, AI, programming & science directly from IIT professors.", "Widely respected technical depth at minimal optional exam fee.", "https://nptel.ac.in"),
+            RecommendedWebsite("LegalEdge (TopRankers)", "LE", "toprankers.com", WebsiteType.MARKETPLACE, "Dedicated CLAT, AILET & law entrance online/offline coaching platform.", "Search CLAT courses, mock tests, batches & preparation resources.", "Useful commercial coaching platform for law entrance aspirants.", "https://www.toprankers.com"),
+            RecommendedWebsite("Coursera", "CS", "coursera.org", WebsiteType.MARKETPLACE, "Global online courses & certifications from universities and tech leaders.", "Search degree pathways, specializations & skill certificates.", "Strong option for flexible upskilling—verify Indian recognition if seeking a degree.", "https://www.coursera.org")
         ),
-        websiteDisclaimer = "All 5 education platforms above are official Indian statutory, ranking, or Ministry-backed educational portals.",
+        websiteDisclaimer = "UGC, AICTE, NIRF, SWAYAM, and NPTEL are official Indian portals. LegalEdge (TopRankers) and Coursera are commercial learning platforms—verify accreditation & refund policies before enrolling.",
         aiTitle = "Education & Career Learning AI",
-        aiScopeSummary = "College checks, UGC/AICTE/NIRF, SWAYAM/NPTEL, online vs offline & course ROI.",
+        aiScopeSummary = "College checks, UGC/AICTE/NIRF, SWAYAM/NPTEL, CLAT/exam coaching, scholarships & course fees.",
         aiGroundFacts = "Official portals: ugc.gov.in (incl. UGC-DEB for valid online/ODL degrees), aicte.gov.in (technical/management approval), nirfindia.org (rankings), swayam.gov.in (free MOOCs/credit transfer), nptel.ac.in (IIT/IISc tech), scholarships.gov.in (NSP), abc.gov.in (Academic Bank of Credits).",
-        aiStarterPrompts = listOf("How to check if an online degree is valid?", "SWAYAM vs NPTEL explained", "Online degree vs Offline college ROI?", "इंजिनिअरिंग कॉलेज निवडताना काय तपासावे?")
+        aiStarterPrompts = listOf("How to check if an online degree is valid?", "SWAYAM vs NPTEL explained", "CLAT online coaching vs self-study?", "इंजिनिअरिंग कॉलेज निवडताना काय तपासावे?")
     )
 
     val business = CategoryPageContent(

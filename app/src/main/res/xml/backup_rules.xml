@@ -1,13 +1,10 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
--->
+<?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <!-- Never back up Firebase App Check debug secrets, Auth sessions, or rate-limit counters -->
+    <exclude domain="sharedpref" path="com.google.firebase.auth.api.Store.xml" />
+    <exclude domain="sharedpref" path="com.google.firebase.appcheck.debug.store" />
+    <exclude domain="sharedpref" path="decidely_ai_quota.xml" />
+    <exclude domain="sharedpref" path="decidely_guest_local_store.xml" />
+    <exclude domain="database" path="google_app_measurement_local.db" />
+    <exclude domain="file" path="datastore/" />
 </full-backup-content>

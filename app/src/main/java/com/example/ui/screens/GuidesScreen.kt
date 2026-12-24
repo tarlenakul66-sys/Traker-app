@@ -113,6 +113,7 @@ fun GuidesScreen(
     val scope = rememberCoroutineScope()
 
     var searchQuery by remember { mutableStateOf("") }
+    var websiteTopicQuery by remember(selectedCategoryId) { mutableStateOf("") }
     // Ensure a concrete category is always active so the user sees the full 9-section order
     val activeCategoryId = remember(selectedCategoryId) {
         if (selectedCategoryId == "all" || CatalogCategories.all.none { it.id == selectedCategoryId }) "products"
@@ -161,6 +162,7 @@ fun GuidesScreen(
     LaunchedEffect(initialSearchQuery) {
         if (initialSearchQuery.isNotBlank()) {
             searchQuery = initialSearchQuery
+            websiteTopicQuery = initialSearchQuery
             // Auto-switch to the matching category if user searched a specific term from Home
             val match = CategoryPagesCatalog.searchMatchingCategoryIds(initialSearchQuery).firstOrNull()
             if (match != null && selectedCategoryId == "all") {
@@ -391,7 +393,10 @@ fun GuidesScreen(
                     budgetMaxInr = activeBudget.second,
                     matchResult = budgetMatch,
                     onChangeBudget = { showBudgetDialog = true },
-                    onOptionClick = { opt -> selectedOptionForDetail = opt },
+                    onOptionClick = { opt ->
+                        selectedOptionForDetail = opt
+                        websiteTopicQuery = opt.name
+                    },
                     onJumpToCalculators = { scrollToSection(4) },
                     onJumpToWebsites = { scrollToSection(5) },
                     onJumpToAiWithQuestion = jumpToAi
@@ -485,12 +490,16 @@ fun GuidesScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        val effectiveUserTopic = websiteTopicQuery.ifBlank { searchQuery }
                         val autoQuery = PortalSearchUrlBuilder.defaultQueryForCategory(
                             categoryId = activeCategoryId,
                             budgetMinInr = activeBudget.first,
                             budgetMaxInr = activeBudget.second,
-                            userSearchQuery = searchQuery
+                            userSearchQuery = effectiveUserTopic
                         )
+                        val quickTopics = remember(activeCategoryId) {
+                            PortalSearchUrlBuilder.quickTopicsForCategory(activeCategoryId)
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -519,13 +528,67 @@ fun GuidesScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Auto-searches ${InrFormatter.formatCompact(activeBudget.first.toDouble())}–${InrFormatter.formatCompact(activeBudget.second.toDouble())} results on tap",
+                                    text = "Auto-searches \"$autoQuery\" directly on each site",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
-                        page.topWebsites.take(5).forEachIndexed { idx, site ->
+                        OutlinedTextField(
+                            value = websiteTopicQuery,
+                            onValueChange = { websiteTopicQuery = it },
+                            placeholder = {
+                                Text(
+                                    text = "Exact topic to search (e.g. $autoQuery)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.Search,
+                                    contentDescription = "Search topic",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            trailingIcon = if (websiteTopicQuery.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = { websiteTopicQuery = "" }) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Close,
+                                            contentDescription = "Clear topic",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            } else null,
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("websites_topic_search_input")
+                        )
+                        if (quickTopics.isNotEmpty()) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(quickTopics) { topic ->
+                                    FilterChip(
+                                        selected = effectiveUserTopic.equals(topic, ignoreCase = true),
+                                        onClick = { websiteTopicQuery = topic },
+                                        label = { Text(topic, maxLines = 1) },
+                                        modifier = Modifier.testTag("website_topic_chip_${topic.lowercase().replace(' ', '_')}")
+                                    )
+                                }
+                            }
+                        }
+                        page.topWebsites.forEachIndexed { idx, site ->
                             RecommendedWebsiteCard(
                                 rank = idx + 1,
                                 site = site,

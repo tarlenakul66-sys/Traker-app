@@ -230,7 +230,7 @@ internal object CategoryPagesA {
             DecisionStep(5, "Run the Math", "Use the EMI, Compound Interest, Inflation, Savings Goal & Cash vs EMI tools below."),
             DecisionStep(6, "Automate & Review Yearly", "Set salary-day transfers, keep nominees updated & rebalance annually.")
         ),
-        calculatorIds = listOf("budget", "emi", "compound", "simple", "savings", "inflation", "cash_vs_emi"),
+        calculatorIds = listOf("savings", "emi", "compound", "simple", "budget", "inflation", "cash_vs_emi"),
         linkedComparisonIds = listOf("cash_vs_emi"),
         topWebsites = listOf(
             RecommendedWebsite("RBI (Reserve Bank of India)", "RB", "rbi.org.in", WebsiteType.OFFICIAL, "India's central bank publishing repo rates, KFS rules & financial literacy guides.", "Check official monetary rates, borrower rights, consumer alerts & DICGC safety info.", "Authoritative primary source for banking, loans & inflation updates in India.", "https://www.rbi.org.in"),
@@ -349,7 +349,7 @@ internal object CategoryPagesA {
             DecisionStep(5, "Calculate 5-Year TCO", "Use the EV, Fuel, EMI & Down Payment calculators below to compare true 5-yr spend."),
             DecisionStep(6, "Do Thorough PDI & Buy", "Inspect VIN/manufacturing month, paint & electronics before registration completes.")
         ),
-        calculatorIds = listOf("ev", "fuel", "emi", "down_payment", "tco"),
+        calculatorIds = listOf("emi", "fuel", "ev", "down_payment", "tco"),
         linkedComparisonIds = listOf("ev_vs_petrol_scooter", "ev_vs_petrol_car"),
         topWebsites = listOf(
             RecommendedWebsite("CarDekho", "CD", "cardekho.com", WebsiteType.COMPARISON, "Large Indian automotive portal for car prices, specs & side-by-side comparisons.", "Check indicative on-road prices, variant features, images & user reviews.", "Strong variant-by-variant comparison matrix across Indian cars.", "https://www.cardekho.com"),

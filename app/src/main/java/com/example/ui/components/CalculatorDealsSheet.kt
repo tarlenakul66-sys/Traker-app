@@ -97,6 +97,11 @@ fun calculatorDealsCtaLabel(calculatorId: String, language: AppLanguage): String
         AppLanguage.HI -> "MSME व बिज़नेस पोर्टल देखें"
         AppLanguage.EN -> "Explore MSME & Business Portals"
     }
+    "study_budget", "course_fee_compare", "scholarship_calc" -> when (language) {
+        AppLanguage.MR -> "कोर्स व शिष्यवृत्ती पोर्टल पहा"
+        AppLanguage.HI -> "कोर्स व स्कॉलरशिप पोर्टल देखें"
+        AppLanguage.EN -> "Explore Courses & Scholarships"
+    }
     else -> when (language) {
         AppLanguage.MR -> "सरकारी योजना व रेट पहा"
         AppLanguage.HI -> "योजनाएं और लाइव रेट देखें"
@@ -272,6 +277,38 @@ private fun portalsForCalculator(calculatorId: String, contextSummary: String): 
             "National Career Service", "NC", "Official",
             "Compare hiring trends, salary benchmarks & skill programs.",
             "Visit NCS", "https://www.ncs.gov.in"
+        )
+    )
+    "study_budget", "course_fee_compare", "scholarship_calc" -> listOf(
+        CalculatorDealPortal(
+            "LegalEdge (TopRankers)", "LE", "Coaching",
+            "Search CLAT, AILET & law entrance online coaching batches & fees ($contextSummary).",
+            "Search on LegalEdge", "https://www.toprankers.com"
+        ),
+        CalculatorDealPortal(
+            "SWAYAM Platform", "SW", "Official",
+            "Government of India free MOOC courses with credit-transfer options.",
+            "Search on SWAYAM", "https://swayam.gov.in"
+        ),
+        CalculatorDealPortal(
+            "NPTEL (IIT/IISc)", "NP", "Official",
+            "IIT & IISc online technical courses & low-cost certification exams.",
+            "Search on NPTEL", "https://nptel.ac.in"
+        ),
+        CalculatorDealPortal(
+            "National Scholarship Portal", "NS", "Official",
+            "Check Central & State Government scholarship eligibility & deadlines.",
+            "Visit NSP Portal", "https://scholarships.gov.in"
+        ),
+        CalculatorDealPortal(
+            "Coursera", "CS", "Platform",
+            "Search university specializations, professional certificates & online degrees.",
+            "Search on Coursera", "https://www.coursera.org"
+        ),
+        CalculatorDealPortal(
+            "NIRF Rankings", "NR", "Official",
+            "Compare official Indian university & college rankings before paying fees.",
+            "Check NIRF Rankings", "https://www.nirfindia.org"
         )
     )
     else -> listOf(

@@ -69,10 +69,23 @@ object PortalSearchUrlBuilder {
             "home" -> "2 BHK flat"
             "technology" -> "smartphone laptop"
             "lifestyle" -> "Goa"
-            "education" -> "computer science"
+            "education" -> "online courses"
             "business" -> "MSME startup"
-            else -> "deals"
+            else -> "India"
         }
+    }
+
+    fun quickTopicsForCategory(categoryId: String): List<String> = when (categoryId) {
+        "education" -> listOf("CLAT Online Coaching", "B.Tech CS", "MBA", "UPSC", "Data Science", "NEET", "Scholarships")
+        "vehicles" -> listOf("Electric SUV", "Tata Nexon EV", "Maruti Swift", "Electric Scooter", "Mileage Cars")
+        "money" -> listOf("Home Loan", "Education Loan", "Car Loan", "Mutual Fund SIP", "FD Rates")
+        "products" -> listOf("1.5 Ton Inverter AC", "5 Star Fridge", "Washing Machine", "Water Purifier")
+        "technology" -> listOf("5G Smartphone", "Student Laptop", "iPad Tablet", "Gaming Laptop")
+        "solar" -> listOf("3kW Rooftop Solar", "PM Surya Ghar Subsidy", "Solar Inverter")
+        "home" -> listOf("2 BHK Pune", "3 BHK Mumbai", "Rent Bangalore", "PMAY Subsidy")
+        "lifestyle" -> quickTravelCities
+        "business" -> listOf("MSME Registration", "Startup India", "GST Registration", "Business Loan")
+        else -> emptyList()
     }
 
     fun defaultQueryForCalculator(calculatorId: String, rawSummary: String): String = when (calculatorId) {
@@ -92,6 +105,9 @@ object PortalSearchUrlBuilder {
         "margin" -> "MSME startup scheme"
         "compound", "savings", "simple" -> "mutual fund SIP"
         "inflation" -> "inflation"
+        "study_budget" -> "college courses fees"
+        "course_fee_compare" -> "CLAT Online Coaching"
+        "scholarship_calc" -> "India scholarships"
         else -> rawSummary.take(40).ifBlank { "India" }
     }
 
@@ -192,8 +208,10 @@ object PortalSearchUrlBuilder {
             "digit.in" in host -> "https://www.digit.in/search/?q=$enc"
             "gadgets360.com" in host -> "https://www.gadgets360.com/search?searchtext=$enc"
 
-            // ── Vehicles (DIRECT native EV / budget-bracket listings) ──
+            // ── Vehicles (DIRECT native search, EV, or budget-bracket listings) ──
             "cardekho.com" in host -> when {
+                isSpecificTopicQuery(lower, setOf("cars", "car", "vehicles", "deals", "india", "ev", "electric", "electric car", "electric cars", "electric vehicle", "electric vehicles", "electric scooter ev")) ->
+                    "https://www.cardekho.com/search?q=$enc"
                 "electric" in lower || "ev" in lower -> {
                     val lakh = budgetBracketLakh(maxSafe, listOf(15, 20))
                     if (hasBudget && lakh != null) "https://www.cardekho.com/electric-cars-under-$lakh-lakh"
@@ -202,6 +220,8 @@ object PortalSearchUrlBuilder {
                 else -> "https://www.cardekho.com/filter/new-cars"
             }
             "carwale.com" in host -> when {
+                isSpecificTopicQuery(lower, setOf("cars", "car", "vehicles", "deals", "india", "ev", "electric", "electric car", "electric cars", "electric vehicle", "electric vehicles", "electric scooter ev")) ->
+                    "https://www.carwale.com/search/?q=$enc"
                 "electric" in lower || "ev" in lower -> "https://www.carwale.com/new/electric-cars/"
                 hasBudget && maxSafe in 1..1000000L -> "https://www.carwale.com/new/best-cars-under-10-lakh/"
                 hasBudget && maxSafe in 1000001L..1500000L -> "https://www.carwale.com/new/best-cars-under-15-lakh/"
@@ -209,11 +229,23 @@ object PortalSearchUrlBuilder {
                 else -> "https://www.carwale.com/new/"
             }
             "zigwheels.com" in host -> when {
+                isSpecificTopicQuery(lower, setOf("cars", "car", "vehicles", "deals", "india", "ev", "electric", "electric car", "electric cars", "electric vehicle", "electric vehicles", "electric scooter ev")) ->
+                    "https://www.zigwheels.com/search?q=$enc"
                 "electric" in lower || "ev" in lower -> "https://www.zigwheels.com/newcars/electric-cars"
                 else -> "https://www.zigwheels.com/newcars"
             }
-            "autocarindia.com" in host -> "https://www.autocarindia.com/cars"
-            "mycarhelpline.com" in host -> "https://www.mycarhelpline.com/"
+            "autocarindia.com" in host ->
+                if (isSpecificTopicQuery(lower, setOf("cars", "car", "vehicles", "deals", "india"))) {
+                    "https://www.autocarindia.com/search?q=$enc"
+                } else {
+                    "https://www.autocarindia.com/cars"
+                }
+            "mycarhelpline.com" in host ->
+                if (isSpecificTopicQuery(lower, setOf("cars", "car", "vehicles", "deals", "india"))) {
+                    "https://www.mycarhelpline.com/index.php?searchword=$enc&searchphrase=all&option=com_search"
+                } else {
+                    "https://www.mycarhelpline.com/"
+                }
 
             // ── Real Estate / Home (DIRECT native city + buy/rent search) ──
             "99acres.com" in host -> {
@@ -238,8 +270,12 @@ object PortalSearchUrlBuilder {
             // ── Money & Loans (DIRECT native platform search / product routes) ──
             "bankbazaar.com" in host -> "https://www.bankbazaar.com/search.html?q=$enc"
             "paisabazaar.com" in host -> when {
+                "education loan" in lower || "study loan" in lower -> "https://www.paisabazaar.com/education-loan/"
+                "business loan" in lower || "msme" in lower -> "https://www.paisabazaar.com/business-loan/"
                 "home loan" in lower -> "https://www.paisabazaar.com/home-loan/"
                 "car loan" in lower -> "https://www.paisabazaar.com/car-loan/"
+                "gold loan" in lower -> "https://www.paisabazaar.com/gold-loan/"
+                "credit card" in lower -> "https://www.paisabazaar.com/credit-card/"
                 "mutual fund" in lower || "sip" in lower -> "https://www.paisabazaar.com/mutual-fund/"
                 else -> "https://www.paisabazaar.com/personal-loan/"
             }
@@ -254,9 +290,25 @@ object PortalSearchUrlBuilder {
             "mnre.gov.in" in host -> "https://mnre.gov.in/"
             "beeindia.gov.in" in host -> "https://www.beeindia.gov.in/"
 
-            // ── Education (DIRECT native search / catalog) ──
+            // ── Education & Online Coaching (DIRECT native search on every platform) ──
             "swayam.gov.in" in host -> "https://swayam.gov.in/explorer?searchText=$enc"
-            "nptel.ac.in" in host -> "https://nptel.ac.in/courses"
+            "nptel.ac.in" in host -> "https://nptel.ac.in/courses?search=$enc"
+            "toprankers.com" in host -> when {
+                "clat" in lower -> "https://www.toprankers.com/clat-online-coaching"
+                "ailet" in lower -> "https://www.toprankers.com/ailet-online-coaching"
+                "cuet" in lower -> "https://www.toprankers.com/cuet-online-coaching"
+                "ipmat" in lower -> "https://www.toprankers.com/ipmat-online-coaching"
+                else -> "https://www.toprankers.com/search?q=$enc"
+            }
+            "pw.live" in host -> "https://www.pw.live/study/batches?search=$enc"
+            "unacademy.com" in host -> "https://unacademy.com/search?q=$enc"
+            "coursera.org" in host -> "https://www.coursera.org/search?query=$enc"
+            "udemy.com" in host -> "https://www.udemy.com/courses/search/?q=$enc"
+            "edx.org" in host -> "https://www.edx.org/search?q=$enc"
+            "shiksha.com" in host -> "https://www.shiksha.com/search?q=$enc"
+            "careers360.com" in host -> "https://www.careers360.com/search/$enc"
+            "collegedunia.com" in host -> "https://collegedunia.com/search?q=$enc"
+            "scholarships.gov.in" in host -> "https://scholarships.gov.in/"
             "nirfindia.org" in host -> "https://www.nirfindia.org/"
             "ugc.gov.in" in host -> "https://www.ugc.gov.in/"
             "aicte.gov.in" in host -> "https://www.aicte.gov.in/"
@@ -271,6 +323,11 @@ object PortalSearchUrlBuilder {
             // Never redirect to Google: always open the exact official platform itself
             else -> if (baseUrl.startsWith("https://") || baseUrl.startsWith("http://")) baseUrl else "https://$baseUrl"
         }
+    }
+
+    private fun isSpecificTopicQuery(lower: String, genericTokens: Set<String>): Boolean {
+        val cleaned = lower.trim()
+        return cleaned.isNotEmpty() && cleaned !in genericTokens
     }
 
     private fun detectCity(query: String): String? {

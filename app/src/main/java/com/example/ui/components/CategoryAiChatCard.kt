@@ -161,7 +161,11 @@ fun CategoryAiChatCard(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Live AI • Auto EN / हिन्दी / मराठी",
+                            text = if (chatState.remainingQuota != null) {
+                                "Live AI • Auto EN / हिन्दी / मराठी • ${chatState.remainingQuota} left today"
+                            } else {
+                                "Live AI • Auto EN / हिन्दी / मराठी"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.secondary
                         )

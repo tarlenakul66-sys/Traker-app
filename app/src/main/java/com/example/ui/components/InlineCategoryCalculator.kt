@@ -43,6 +43,7 @@ import com.example.domain.CalculatorEngines
 import com.example.i18n.LocalAppLanguage
 import com.example.i18n.LocalDecidelyStrings
 import com.example.util.InrFormatter
+import kotlin.math.roundToInt
 
 @Composable
 fun InlineCategoryCalculators(
@@ -68,6 +69,9 @@ fun InlineCategoryCalculators(
                 "tco" -> 45000.0
                 "cash_vs_emi" -> 60000.0
                 "inflation", "budget" -> 50000.0
+                "study_budget" -> 120000.0
+                "course_fee_compare" -> 250000.0
+                "scholarship_calc" -> 300000.0
                 else -> 100000.0
             }
         )
@@ -92,6 +96,9 @@ fun InlineCategoryCalculators(
                 "trip" -> 4.0
                 "margin" -> 65000.0
                 "budget" -> 50.0
+                "study_budget" -> 8000.0
+                "course_fee_compare" -> 450000.0
+                "scholarship_calc" -> 25.0
                 else -> 5.0
             }
         )
@@ -112,6 +119,9 @@ fun InlineCategoryCalculators(
                 "margin" -> 180000.0
                 "budget" -> 30.0
                 "tco" -> 5.0
+                "study_budget" -> 3.0
+                "course_fee_compare" -> 2.0
+                "scholarship_calc" -> 3.0
                 else -> 5.0
             }
         )
@@ -126,6 +136,9 @@ fun InlineCategoryCalculators(
                 "ev" -> 3.0
                 "trip" -> 3500.0
                 "margin" -> 45.0
+                "study_budget" -> 20000.0
+                "course_fee_compare" -> 15000.0
+                "scholarship_calc" -> 25000.0
                 else -> 20.0
             }
         )
@@ -151,6 +164,9 @@ fun InlineCategoryCalculators(
             "construction" -> CalculatorEngines.calculateConstructionCost(secondary, tertiary, 10.0)
             "trip" -> CalculatorEngines.calculateTripBudget(secondary, tertiary, 4500.0, extra, 900.0)
             "margin" -> CalculatorEngines.calculateStartupMargin(amount, secondary, tertiary, extra)
+            "study_budget" -> CalculatorEngines.calculateStudyBudget(amount, secondary, extra, tertiary)
+            "course_fee_compare" -> CalculatorEngines.calculateCourseFeeComparison(amount, secondary, extra, tertiary)
+            "scholarship_calc" -> CalculatorEngines.calculateScholarship(amount, secondary, extra, tertiary)
             else -> CalculatorEngines.calculateBudgetSplit(amount, secondary, tertiary)
         }
     }
@@ -171,6 +187,9 @@ fun InlineCategoryCalculators(
             "electricity" -> "${secondary.toInt()} units/mo • Fixed ${InrFormatter.format(tertiary)}"
             "tco" -> "Purchase ${InrFormatter.format(amount)} • ${tertiary.toInt()} years ownership"
             "margin" -> "Setup ${InrFormatter.format(amount)} • Revenue ${InrFormatter.format(tertiary)}/mo"
+            "study_budget" -> "Tuition ${InrFormatter.format(amount)}/yr • Hostel ${InrFormatter.format(secondary)}/mo • ${tertiary.toInt()} yrs"
+            "course_fee_compare" -> "Option A ${InrFormatter.format(amount)} vs Option B ${InrFormatter.format(secondary)} • ${tertiary.toInt()} yrs"
+            "scholarship_calc" -> "Course fee ${InrFormatter.format(amount)} • ${InrFormatter.formatDecimal(secondary)}% aid + ${InrFormatter.format(extra)} grant"
             else -> "Target ${InrFormatter.format(amount)} • ${InrFormatter.formatDecimal(secondary)}% • ${tertiary.toInt()} yrs"
         }
     }
@@ -264,13 +283,13 @@ fun InlineCategoryCalculators(
                 "emi" -> {
                     InlineSlider("Loan Principal", InrFormatter.format(amount), amount, 50000.0..10000000.0) { amount = it }
                     InlineSlider("Interest Rate %", "${InrFormatter.formatDecimal(secondary)}%", secondary, 4.0..22.0) { secondary = it }
-                    InlineSlider("Tenure (Years)", "${tertiary.toInt()} yrs", tertiary, 1.0..30.0) { tertiary = it }
+                    InlineSlider("Tenure (Years)", CalculatorEngines.formatTenureYearsAndMonths((tertiary * 12).roundToInt()), tertiary, 1.0..30.0) { tertiary = it }
                 }
                 "down_payment" -> {
                     InlineSlider("Vehicle Price", InrFormatter.format(amount), amount, 60000.0..5000000.0) { amount = it }
-                    InlineSlider("Down Payment %", "${extra.toInt()}%", extra, 10.0..60.0) { extra = it }
+                    InlineSlider("Down Payment %", "${InrFormatter.formatDecimal(extra, 1)}%", extra, 10.0..60.0) { extra = it }
                     InlineSlider("Interest Rate %", "${InrFormatter.formatDecimal(secondary)}%", secondary, 5.0..18.0) { secondary = it }
-                    InlineSlider("Tenure (Years)", "${tertiary.toInt()} yrs", tertiary, 1.0..7.0) { tertiary = it }
+                    InlineSlider("Tenure (Years)", CalculatorEngines.formatTenureYearsAndMonths((tertiary * 12).roundToInt()), tertiary, 1.0..7.0) { tertiary = it }
                 }
                 "fuel" -> {
                     InlineSlider("Daily km", "${secondary.toInt()} km", secondary, 5.0..150.0) { secondary = it }
@@ -338,16 +357,34 @@ fun InlineCategoryCalculators(
                     InlineSlider("Setup Cost", InrFormatter.format(amount), amount, 25000.0..2500000.0) { amount = it }
                     InlineSlider("Fixed Cost / mo", InrFormatter.format(secondary), secondary, 5000.0..300000.0) { secondary = it }
                     InlineSlider("Revenue / mo", InrFormatter.format(tertiary), tertiary, 10000.0..1000000.0) { tertiary = it }
-                    InlineSlider("Variable Cost %", "${extra.toInt()}%", extra, 10.0..85.0) { extra = it }
+                    InlineSlider("Variable Cost %", "${InrFormatter.formatDecimal(extra, 1)}%", extra, 10.0..85.0) { extra = it }
                 }
                 "tco" -> {
                     InlineSlider("Purchase Price", InrFormatter.format(amount), amount, 10000.0..1500000.0) { amount = it }
                     InlineSlider("Ownership Years", "${tertiary.toInt()} yrs", tertiary, 1.0..12.0) { tertiary = it }
                 }
+                "study_budget" -> {
+                    InlineSlider("Annual Tuition Fee", InrFormatter.format(amount), amount, 0.0..1500000.0) { amount = it }
+                    InlineSlider("Hostel / Living / mo", InrFormatter.format(secondary), secondary, 0.0..50000.0) { secondary = it }
+                    InlineSlider("Books / Exam / yr", InrFormatter.format(extra), extra, 0.0..150000.0) { extra = it }
+                    InlineSlider("Course Duration", "${tertiary.toInt()} yrs", tertiary, 1.0..6.0) { tertiary = it }
+                }
+                "course_fee_compare" -> {
+                    InlineSlider("Option A Total Fee", InrFormatter.format(amount), amount, 5000.0..3000000.0) { amount = it }
+                    InlineSlider("Option B Total Fee", InrFormatter.format(secondary), secondary, 5000.0..3000000.0) { secondary = it }
+                    InlineSlider("Shared Extras / yr", InrFormatter.format(extra), extra, 0.0..200000.0) { extra = it }
+                    InlineSlider("Course Duration", "${tertiary.toInt()} yrs", tertiary, 1.0..6.0) { tertiary = it }
+                }
+                "scholarship_calc" -> {
+                    InlineSlider("Total Course Fee", InrFormatter.format(amount), amount, 5000.0..3000000.0) { amount = it }
+                    InlineSlider("Scholarship %", "${InrFormatter.formatDecimal(secondary)}%", secondary, 0.0..100.0) { secondary = it }
+                    InlineSlider("Fixed Grant / Stipend", InrFormatter.format(extra), extra, 0.0..500000.0) { extra = it }
+                    InlineSlider("Course Duration", "${tertiary.toInt()} yrs", tertiary, 1.0..6.0) { tertiary = it }
+                }
                 else -> {
                     InlineSlider("Monthly Income", InrFormatter.format(amount), amount, 15000.0..400000.0) { amount = it }
-                    InlineSlider("Needs %", "${secondary.toInt()}%", secondary, 25.0..75.0) { secondary = it }
-                    InlineSlider("Wants %", "${tertiary.toInt()}%", tertiary, 5.0..(95.0 - secondary).coerceAtLeast(10.0)) { tertiary = it }
+                    InlineSlider("Needs %", "${InrFormatter.formatDecimal(secondary, 1)}%", secondary, 25.0..75.0) { secondary = it }
+                    InlineSlider("Wants %", "${InrFormatter.formatDecimal(tertiary, 1)}%", tertiary, 5.0..(95.0 - secondary).coerceAtLeast(10.0)) { tertiary = it }
                 }
             }
         }
@@ -357,7 +394,7 @@ fun InlineCategoryCalculators(
             bars = result.bars,
             primaryLegend = result.primaryLegend,
             secondaryLegend = result.secondaryLegend,
-            stacked = activeId in listOf("emi", "compound", "simple", "savings", "tco", "inflation", "cash_vs_emi")
+            stacked = activeId in listOf("emi", "compound", "simple", "savings", "tco", "inflation", "cash_vs_emi", "study_budget", "course_fee_compare", "scholarship_calc")
         )
 
         // Expandable Steps
@@ -396,6 +433,9 @@ fun InlineCategoryCalculators(
             "trip" -> extra.toLong()
             "tco", "cash_vs_emi", "emi", "down_payment", "rent_vs_buy" -> amount.toLong()
             "solar_payback" -> (secondary * extra).toLong()
+            "study_budget" -> ((amount + secondary * 12.0 + extra) * tertiary).toLong()
+            "course_fee_compare" -> (minOf(amount, secondary) + extra * tertiary).toLong()
+            "scholarship_calc" -> amount.toLong()
             else -> null
         }
         CalculatorDealsSheet(
@@ -423,10 +463,23 @@ private fun InlineSlider(
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(valueText, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            EditableValueChip(
+                label = label,
+                valueText = valueText,
+                value = value,
+                range = range,
+                textStyle = MaterialTheme.typography.labelLarge,
+                onConfirmValue = onChange
+            )
         }
         Slider(
             value = value.toFloat().coerceIn(range.start.toFloat(), range.endInclusive.toFloat()),

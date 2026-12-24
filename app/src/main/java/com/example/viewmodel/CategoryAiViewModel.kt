@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.CatalogCategories
+import com.example.data.GuestLocalStore
 import com.example.data.category.CategoryPageContent
 import com.example.model.ChatMessage
 import com.google.firebase.Firebase
@@ -21,22 +22,23 @@ import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 private const val TAG = "CategoryAiVM"
-private const val PRIMARY_TIMEOUT_MS = 18_000L
-private const val FALLBACK_TIMEOUT_MS = 28_000L
+private const val FIRST_TOKEN_TIMEOUT_MS = 22_000L
+private const val CHUNK_IDLE_TIMEOUT_MS = 25_000L
 private const val CHAT_MAX_OUTPUT_TOKENS = 8192
 
 private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
@@ -53,6 +55,9 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
     "deadline exceeded"
 )
 
+private class StreamIdleTimeoutException(val afterFirstToken: Boolean) :
+    CancellationException(if (afterFirstToken) "Stream idle timeout" else "First-token timeout")
+
 enum class ChatLanguageMode(val code: String, val label: String, val speechLocale: String) {
     AUTO("AUTO", "Auto", "en-IN"),
     EN("EN", "EN", "en-IN"),
@@ -66,10 +71,14 @@ data class CategoryChatState(
     val isWaitingFirstToken: Boolean = false,
     val isGenerating: Boolean = false,
     val errorMessage: String? = null,
-    val languageMode: ChatLanguageMode = ChatLanguageMode.AUTO
+    val languageMode: ChatLanguageMode = ChatLanguageMode.AUTO,
+    val remainingQuota: Int? = null
 )
 
-class CategoryAiViewModel : ViewModel() {
+class CategoryAiViewModel(
+    private val guestStore: GuestLocalStore? = null,
+    private val isSignedIn: Boolean = false
+) : ViewModel() {
 
     private val _states = MutableStateFlow<Map<String, CategoryChatState>>(emptyMap())
     val states: StateFlow<Map<String, CategoryChatState>> = _states.asStateFlow()
@@ -80,12 +89,14 @@ class CategoryAiViewModel : ViewModel() {
     private val primaryModels = mutableMapOf<String, GenerativeModel>()
     private val fallbackModels = mutableMapOf<String, GenerativeModel>()
 
+    private fun currentQuota(): Int? = guestStore?.getRemainingAiQuota(isSignedIn)
+
     fun stateFor(categoryId: String): CategoryChatState =
-        _states.value[categoryId] ?: CategoryChatState()
+        _states.value[categoryId] ?: CategoryChatState(remainingQuota = currentQuota())
 
     fun setLanguageMode(categoryId: String, mode: ChatLanguageMode) {
         _states.update { current ->
-            val prev = current[categoryId] ?: CategoryChatState()
+            val prev = current[categoryId] ?: CategoryChatState(remainingQuota = currentQuota())
             current + (categoryId to prev.copy(languageMode = mode))
         }
     }
@@ -95,7 +106,7 @@ class CategoryAiViewModel : ViewModel() {
         rawHistories[categoryId]?.clear()
         _states.update { current ->
             val mode = current[categoryId]?.languageMode ?: ChatLanguageMode.AUTO
-            current + (categoryId to CategoryChatState(languageMode = mode))
+            current + (categoryId to CategoryChatState(languageMode = mode, remainingQuota = currentQuota()))
         }
     }
 
@@ -108,8 +119,21 @@ class CategoryAiViewModel : ViewModel() {
         val trimmed = rawText.trim()
         if (trimmed.isEmpty()) return
         val categoryId = page.categoryId
-        val prevState = _states.value[categoryId] ?: CategoryChatState()
+        val prevState = _states.value[categoryId] ?: CategoryChatState(remainingQuota = currentQuota())
         if (prevState.isGenerating) return
+
+        // Enforce daily AI usage quota before invoking Gemini
+        val remaining = currentQuota()
+        if (remaining != null && remaining <= 0) {
+            val limit = if (isSignedIn) GuestLocalStore.SIGNED_IN_DAILY_AI_LIMIT else GuestLocalStore.GUEST_DAILY_AI_LIMIT
+            val msg = if (isSignedIn) {
+                "You've reached today's limit of $limit AI questions. Please try again tomorrow."
+            } else {
+                "Guest Mode includes $limit AI questions per day. Sign in with Google for ${GuestLocalStore.SIGNED_IN_DAILY_AI_LIMIT}/day, or try again tomorrow."
+            }
+            publishError(categoryId, msg)
+            return
+        }
 
         val timeLabel = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
         val userMsg = ChatMessage(
@@ -120,7 +144,7 @@ class CategoryAiViewModel : ViewModel() {
         )
 
         _states.update { map ->
-            val st = map[categoryId] ?: CategoryChatState()
+            val st = map[categoryId] ?: CategoryChatState(remainingQuota = currentQuota())
             val cleanedMessages = if (st.messages.lastOrNull()?.isError == true) {
                 st.messages.dropLast(1)
             } else {
@@ -132,7 +156,8 @@ class CategoryAiViewModel : ViewModel() {
                 streamingText = "",
                 isWaitingFirstToken = true,
                 isGenerating = true,
-                errorMessage = null
+                errorMessage = null,
+                remainingQuota = currentQuota()
             ))
         }
 
@@ -158,43 +183,15 @@ class CategoryAiViewModel : ViewModel() {
         activeJobs[categoryId]?.cancel()
         activeJobs[categoryId] = viewModelScope.launch {
             try {
-                val reply = runWithFallback(page) { model ->
-                    val chat = model.startChat(history = historySnapshot)
-                    val buffer = StringBuilder()
-                    try {
-                        chat.sendMessageStream(promptForTurn).collect { chunk ->
-                            val delta = chunk.text
-                            if (!delta.isNullOrEmpty()) {
-                                buffer.append(delta)
-                                val currentText = buffer.toString()
-                                _states.update { map ->
-                                    val st = map[categoryId] ?: CategoryChatState()
-                                    map + (categoryId to st.copy(
-                                        isWaitingFirstToken = false,
-                                        streamingText = currentText
-                                    ))
-                                }
-                            }
-                        }
-                    } catch (stopped: ResponseStoppedException) {
-                        val isMaxTokens = stopped.message.orEmpty().contains("MAX_TOKENS", ignoreCase = true)
-                        if (isMaxTokens && buffer.isNotBlank()) {
-                            Log.w(TAG, "Stream stopped at MAX_TOKENS after emitting ${buffer.length} chars; preserving reply", stopped)
-                        } else {
-                            throw stopped
-                        }
-                    }
-                    buffer.toString()
-                }
+                val reply = runStreamWithIdleWatchdog(page, categoryId, historySnapshot, promptForTurn)
 
                 if (reply.isNotBlank()) {
+                    guestStore?.consumeAiQuota(isSignedIn)
                     val hist = rawHistories.getOrPut(categoryId) { mutableListOf() }
                     hist.add(content("user") { text(trimmed) })
                     hist.add(content("model") { text(reply) })
-                    // Keep last 8 turns to keep prefill fast and snappy
                     if (hist.size > 16) {
-                        val trimmedList = hist.takeLast(16).toMutableList()
-                        rawHistories[categoryId] = trimmedList
+                        rawHistories[categoryId] = hist.takeLast(16).toMutableList()
                     }
 
                     val aiMsg = ChatMessage(
@@ -210,23 +207,138 @@ class CategoryAiViewModel : ViewModel() {
                             streamingText = "",
                             isWaitingFirstToken = false,
                             isGenerating = false,
-                            errorMessage = null
+                            errorMessage = null,
+                            remainingQuota = currentQuota()
                         ))
                     }
                 } else {
                     publishError(categoryId, "The AI service returned an empty response. Please try again.")
                 }
             } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "Category AI timed out for $categoryId", e)
+                Log.e(TAG, "Category AI timed out for $categoryId")
                 publishError(categoryId, "AI response timed out. Check your connection and tap Retry.")
+            } catch (e: StreamIdleTimeoutException) {
+                Log.w(TAG, "Category AI idle timeout (afterFirstToken=${e.afterFirstToken}) for $categoryId")
+                publishError(categoryId, "AI response stalled. Check your connection and tap Retry.")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Category AI failed for $categoryId", e)
-                val msg = friendlyErrorMessage(e)
-                publishError(categoryId, msg)
+                Log.e(TAG, "Category AI failed for $categoryId: ${e::class.java.simpleName}")
+                publishError(categoryId, mapFriendlyAiError(e))
             }
         }
+    }
+
+    /**
+     * Streams tokens from primary (gemini-3.5-flash-lite) and only falls back to
+     * gemini-4-hydrogen when NO tokens have arrived yet. Once streaming begins, an
+     * inactivity watchdog allows arbitrarily long answers to complete without restarting.
+     */
+    private suspend fun runStreamWithIdleWatchdog(
+        page: CategoryPageContent,
+        categoryId: String,
+        historySnapshot: List<Content>,
+        promptForTurn: String
+    ): String {
+        val primaryBuffer = StringBuilder()
+        try {
+            return streamOnceWithWatchdog(
+                model = getPrimaryModel(page),
+                categoryId = categoryId,
+                historySnapshot = historySnapshot,
+                promptForTurn = promptForTurn,
+                buffer = primaryBuffer
+            )
+        } catch (e: CancellationException) {
+            if (e is StreamIdleTimeoutException) {
+                if (primaryBuffer.isNotBlank()) {
+                    return primaryBuffer.toString()
+                }
+                Log.w(TAG, "Primary model timed out before first token; trying gemini-4-hydrogen")
+            } else {
+                throw e
+            }
+        } catch (e: Exception) {
+            if (primaryBuffer.isNotBlank() || !isTransientAiFailure(e)) {
+                if (primaryBuffer.isNotBlank() && e is ResponseStoppedException) {
+                    return primaryBuffer.toString()
+                }
+                throw e
+            }
+            Log.w(TAG, "Primary model transient error before first token (${e::class.java.simpleName}); trying gemini-4-hydrogen")
+        }
+
+        val fallbackBuffer = StringBuilder()
+        return streamOnceWithWatchdog(
+            model = getFallbackModel(page),
+            categoryId = categoryId,
+            historySnapshot = historySnapshot,
+            promptForTurn = promptForTurn,
+            buffer = fallbackBuffer
+        )
+    }
+
+    private suspend fun streamOnceWithWatchdog(
+        model: GenerativeModel,
+        categoryId: String,
+        historySnapshot: List<Content>,
+        promptForTurn: String,
+        buffer: StringBuilder
+    ): String = coroutineScope {
+        val lastChunkAtMs = AtomicLong(System.currentTimeMillis())
+        val gotFirstToken = AtomicBoolean(false)
+        val idleTimeoutRef = java.util.concurrent.atomic.AtomicReference<StreamIdleTimeoutException?>(null)
+
+        val streamJob = launch {
+            val chat = model.startChat(history = historySnapshot)
+            try {
+                chat.sendMessageStream(promptForTurn).collect { chunk ->
+                    val delta = chunk.text
+                    if (!delta.isNullOrEmpty()) {
+                        gotFirstToken.set(true)
+                        lastChunkAtMs.set(System.currentTimeMillis())
+                        buffer.append(delta)
+                        val currentText = buffer.toString()
+                        _states.update { map ->
+                            val st = map[categoryId] ?: CategoryChatState()
+                            map + (categoryId to st.copy(
+                                isWaitingFirstToken = false,
+                                streamingText = currentText
+                            ))
+                        }
+                    }
+                }
+            } catch (stopped: ResponseStoppedException) {
+                val isMaxTokens = stopped.message.orEmpty().contains("MAX_TOKENS", ignoreCase = true)
+                if (isMaxTokens && buffer.isNotBlank()) {
+                    Log.w(TAG, "Stream stopped at MAX_TOKENS after emitting ${buffer.length} chars; preserving reply")
+                } else {
+                    throw stopped
+                }
+            }
+        }
+
+        val watchdogJob = launch {
+            while (streamJob.isActive) {
+                delay(500L)
+                val idleMs = System.currentTimeMillis() - lastChunkAtMs.get()
+                val threshold = if (gotFirstToken.get()) CHUNK_IDLE_TIMEOUT_MS else FIRST_TOKEN_TIMEOUT_MS
+                if (idleMs >= threshold) {
+                    val timeoutEx = StreamIdleTimeoutException(afterFirstToken = gotFirstToken.get())
+                    idleTimeoutRef.set(timeoutEx)
+                    streamJob.cancel(timeoutEx)
+                    break
+                }
+            }
+        }
+
+        try {
+            streamJob.join()
+        } finally {
+            watchdogJob.cancel()
+        }
+        idleTimeoutRef.get()?.let { throw it }
+        buffer.toString()
     }
 
     private fun publishError(categoryId: String, message: String) {
@@ -244,25 +356,9 @@ class CategoryAiViewModel : ViewModel() {
                 streamingText = "",
                 isWaitingFirstToken = false,
                 isGenerating = false,
-                errorMessage = message
+                errorMessage = message,
+                remainingQuota = currentQuota()
             ))
-        }
-    }
-
-    private fun friendlyErrorMessage(e: Exception): String {
-        val raw = e.localizedMessage.orEmpty()
-        val lower = raw.lowercase()
-        return when {
-            "app check" in lower || "403" in lower || "permission" in lower || "unauthenticated" in lower ->
-                "AI service authorization failed (HTTP 403 / App Check). Please ensure Firebase AI Logic is active and retry."
-            "429" in lower || "quota" in lower ->
-                "AI rate limit reached right now. Please wait a few seconds and try again."
-            "max_tokens" in lower ->
-                "Answer got cut short while generating. Tap Retry for a crisp summary."
-            "network" in lower || "unable to resolve" in lower || "timeout" in lower ->
-                "No internet connection or AI service unreachable. Check your network and retry."
-            raw.isNotBlank() -> "AI service error: $raw"
-            else -> "AI service is currently unavailable. Please try again shortly."
         }
     }
 
@@ -353,23 +449,22 @@ class CategoryAiViewModel : ViewModel() {
         return false
     }
 
-    private suspend fun <T> runWithFallback(
-        page: CategoryPageContent,
-        block: suspend (GenerativeModel) -> T
-    ): T {
-        val primary = getPrimaryModel(page)
-        val fallback = getFallbackModel(page)
-        try {
-            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
-        } catch (e: TimeoutCancellationException) {
-            currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary model timed out; falling back to gemini-4-hydrogen", e)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (!isTransientAiFailure(e)) throw e
-            Log.w(TAG, "Primary model transient error; falling back to gemini-4-hydrogen", e)
+    companion object {
+        /** Maps any AI exception to a safe, user-friendly message without exposing raw internals. */
+        internal fun mapFriendlyAiError(e: Throwable): String {
+            val lower = e.message.orEmpty().lowercase()
+            return when {
+                "app check" in lower || "403" in lower || "permission" in lower || "unauthenticated" in lower ->
+                    "AI service authorization failed. Please update the app or try again later."
+                e is QuotaExceededException || "429" in lower || "quota" in lower || "rate limit" in lower ->
+                    "AI rate limit reached right now. Please wait a few seconds and try again."
+                "max_tokens" in lower ->
+                    "Answer got cut short while generating. Tap Retry for a shorter summary."
+                e is RequestTimeoutException || "network" in lower || "unable to resolve" in lower || "timeout" in lower ->
+                    "No internet connection or AI service unreachable. Check your network and retry."
+                else ->
+                    "AI service is temporarily unavailable. Please try again shortly."
+            }
         }
-        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
     }
 }

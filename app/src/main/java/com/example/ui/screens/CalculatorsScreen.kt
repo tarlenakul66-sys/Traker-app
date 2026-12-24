@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,14 +52,40 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.data.CatalogCategories
 import com.example.domain.CalculatorCatalog
 import com.example.domain.CalculatorEngines
+import com.example.i18n.LocalAppLanguage
 import com.example.i18n.LocalDecidelyStrings
 import com.example.model.BudgetExpense
 import com.example.model.ExpenseBucket
 import com.example.ui.components.DonutSplitChart
 import com.example.ui.components.DualBarChart
+import com.example.ui.components.EditableValueChip
+import com.example.ui.components.parseEditableNumber
 import com.example.util.InrFormatter
+import com.google.firebase.Timestamp
+import java.util.Calendar
+import kotlin.math.roundToInt
+
+/** Returns true if [timestamp] falls in the same calendar year+month as [nowMillis] (null pending server timestamps count as current month). */
+internal fun isInCurrentMonth(
+    timestamp: Timestamp?,
+    nowMillis: Long = System.currentTimeMillis()
+): Boolean {
+    if (timestamp == null) return true
+    val nowCal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+    val expCal = Calendar.getInstance().apply { time = timestamp.toDate() }
+    return nowCal.get(Calendar.YEAR) == expCal.get(Calendar.YEAR) &&
+        nowCal.get(Calendar.MONTH) == expCal.get(Calendar.MONTH)
+}
+
+internal fun filterExpensesByPeriod(
+    expenses: List<BudgetExpense>,
+    thisMonthOnly: Boolean,
+    nowMillis: Long = System.currentTimeMillis()
+): List<BudgetExpense> =
+    if (thisMonthOnly) expenses.filter { isInCurrentMonth(it.createdAt, nowMillis) } else expenses
 
 @Composable
 fun CalculatorsScreen(
@@ -71,107 +98,136 @@ fun CalculatorsScreen(
     onDeleteExpense: (String) -> Unit
 ) {
     val strings = LocalDecidelyStrings.current
-    var showSteps by remember { mutableStateOf(true) }
+    var showSteps by rememberSaveable { mutableStateOf(true) }
 
-    // Interactive state for all 10 calculators
-    var emiPrincipal by remember { mutableDoubleStateOf(1000000.0) }
-    var emiRate by remember { mutableDoubleStateOf(8.8) }
-    var emiYears by remember { mutableDoubleStateOf(5.0) }
+    // Interactive state for all 22 calculators (preserved across rotation via rememberSaveable)
+    var emiPrincipal by rememberSaveable { mutableDoubleStateOf(1000000.0) }
+    var emiRate by rememberSaveable { mutableDoubleStateOf(8.8) }
+    var emiYears by rememberSaveable { mutableDoubleStateOf(5.0) }
 
-    var ciPrincipal by remember { mutableDoubleStateOf(100000.0) }
-    var ciRate by remember { mutableDoubleStateOf(12.0) }
-    var ciYears by remember { mutableDoubleStateOf(10.0) }
+    var ciPrincipal by rememberSaveable { mutableDoubleStateOf(100000.0) }
+    var ciRate by rememberSaveable { mutableDoubleStateOf(12.0) }
+    var ciYears by rememberSaveable { mutableDoubleStateOf(10.0) }
 
-    var siPrincipal by remember { mutableDoubleStateOf(100000.0) }
-    var siRate by remember { mutableDoubleStateOf(7.5) }
-    var siYears by remember { mutableDoubleStateOf(5.0) }
+    var siPrincipal by rememberSaveable { mutableDoubleStateOf(100000.0) }
+    var siRate by rememberSaveable { mutableDoubleStateOf(7.5) }
+    var siYears by rememberSaveable { mutableDoubleStateOf(5.0) }
 
-    var goalAmount by remember { mutableDoubleStateOf(500000.0) }
-    var goalYears by remember { mutableDoubleStateOf(5.0) }
-    var goalReturn by remember { mutableDoubleStateOf(10.0) }
+    var goalAmount by rememberSaveable { mutableDoubleStateOf(500000.0) }
+    var goalYears by rememberSaveable { mutableDoubleStateOf(5.0) }
+    var goalReturn by rememberSaveable { mutableDoubleStateOf(10.0) }
 
-    var fuelKm by remember { mutableDoubleStateOf(40.0) }
-    var fuelMileage by remember { mutableDoubleStateOf(45.0) }
-    var fuelPrice by remember { mutableDoubleStateOf(105.0) }
+    var fuelKm by rememberSaveable { mutableDoubleStateOf(40.0) }
+    var fuelMileage by rememberSaveable { mutableDoubleStateOf(45.0) }
+    var fuelPrice by rememberSaveable { mutableDoubleStateOf(105.0) }
 
-    var evKm by remember { mutableDoubleStateOf(40.0) }
-    var evRange by remember { mutableDoubleStateOf(100.0) }
-    var evBattery by remember { mutableDoubleStateOf(3.0) }
-    var evRate by remember { mutableDoubleStateOf(8.0) }
+    var evKm by rememberSaveable { mutableDoubleStateOf(40.0) }
+    var evRange by rememberSaveable { mutableDoubleStateOf(100.0) }
+    var evBattery by rememberSaveable { mutableDoubleStateOf(3.0) }
+    var evRate by rememberSaveable { mutableDoubleStateOf(8.0) }
+    var evPetrolPrice by rememberSaveable { mutableDoubleStateOf(105.0) }
 
-    var solarBill by remember { mutableDoubleStateOf(4200.0) }
-    var solarTariff by remember { mutableDoubleStateOf(8.0) }
-    var solarSun by remember { mutableDoubleStateOf(5.2) }
+    var solarBill by rememberSaveable { mutableDoubleStateOf(4200.0) }
+    var solarTariff by rememberSaveable { mutableDoubleStateOf(8.0) }
+    var solarSun by rememberSaveable { mutableDoubleStateOf(5.2) }
 
-    var elecUnits by remember { mutableDoubleStateOf(350.0) }
-    var elecFixed by remember { mutableDoubleStateOf(180.0) }
+    var elecUnits by rememberSaveable { mutableDoubleStateOf(350.0) }
+    var elecFixed by rememberSaveable { mutableDoubleStateOf(180.0) }
 
-    var tcoPrice by remember { mutableDoubleStateOf(120000.0) }
-    var tcoRun by remember { mutableDoubleStateOf(18000.0) }
-    var tcoMaint by remember { mutableDoubleStateOf(4000.0) }
-    var tcoResale by remember { mutableDoubleStateOf(40000.0) }
-    var tcoYears by remember { mutableDoubleStateOf(5.0) }
+    var tcoPrice by rememberSaveable { mutableDoubleStateOf(120000.0) }
+    var tcoRun by rememberSaveable { mutableDoubleStateOf(18000.0) }
+    var tcoMaint by rememberSaveable { mutableDoubleStateOf(4000.0) }
+    var tcoResale by rememberSaveable { mutableDoubleStateOf(40000.0) }
+    var tcoYears by rememberSaveable { mutableDoubleStateOf(5.0) }
 
-    var budgetIncome by remember(defaultBudgetInr) { mutableDoubleStateOf(defaultBudgetInr.coerceAtLeast(10000.0)) }
-    var budgetNeeds by remember { mutableDoubleStateOf(50.0) }
-    var budgetWants by remember { mutableDoubleStateOf(30.0) }
+    var budgetIncome by rememberSaveable(defaultBudgetInr) { mutableDoubleStateOf(defaultBudgetInr.coerceAtLeast(10000.0)) }
+    var budgetNeeds by rememberSaveable { mutableDoubleStateOf(50.0) }
+    var budgetWants by rememberSaveable { mutableDoubleStateOf(30.0) }
 
     // Daily Expense Tracker form state
-    var expenseTitle by remember { mutableStateOf("") }
-    var expenseAmount by remember { mutableStateOf("") }
-    var expenseBucket by remember { mutableStateOf(ExpenseBucket.NEEDS) }
+    var expenseTitle by rememberSaveable { mutableStateOf("") }
+    var expenseAmount by rememberSaveable { mutableStateOf("") }
+    var expenseBucket by rememberSaveable { mutableStateOf(ExpenseBucket.NEEDS) }
+    var expenseThisMonthOnly by rememberSaveable { mutableStateOf(true) }
+    var expenseAttempted by rememberSaveable { mutableStateOf(false) }
 
-    // 6 additional calculator states
-    var infCost by remember { mutableDoubleStateOf(50000.0) }
-    var infRate by remember { mutableDoubleStateOf(6.0) }
-    var infYears by remember { mutableDoubleStateOf(10.0) }
+    // Additional calculator states
+    var infCost by rememberSaveable { mutableDoubleStateOf(50000.0) }
+    var infRate by rememberSaveable { mutableDoubleStateOf(6.0) }
+    var infYears by rememberSaveable { mutableDoubleStateOf(10.0) }
 
-    var rvbPrice by remember { mutableDoubleStateOf(6500000.0) }
-    var rvbDownPct by remember { mutableDoubleStateOf(20.0) }
-    var rvbLoanRate by remember { mutableDoubleStateOf(8.7) }
-    var rvbRent by remember { mutableDoubleStateOf(22000.0) }
-    var rvbRentEsc by remember { mutableDoubleStateOf(6.0) }
-    var rvbYears by remember { mutableDoubleStateOf(12.0) }
+    var rvbPrice by rememberSaveable { mutableDoubleStateOf(6500000.0) }
+    var rvbDownPct by rememberSaveable { mutableDoubleStateOf(20.0) }
+    var rvbLoanRate by rememberSaveable { mutableDoubleStateOf(8.7) }
+    var rvbLoanTenure by rememberSaveable { mutableDoubleStateOf(20.0) }
+    var rvbRent by rememberSaveable { mutableDoubleStateOf(22000.0) }
+    var rvbRentEsc by rememberSaveable { mutableDoubleStateOf(6.0) }
+    var rvbYears by rememberSaveable { mutableDoubleStateOf(12.0) }
 
-    var cvePrice by remember { mutableDoubleStateOf(60000.0) }
-    var cveRate by remember { mutableDoubleStateOf(14.0) }
-    var cveMonths by remember { mutableDoubleStateOf(12.0) }
-    var cveFee by remember { mutableDoubleStateOf(499.0) }
-    var cveSaveReturn by remember { mutableDoubleStateOf(7.0) }
+    var cvePrice by rememberSaveable { mutableDoubleStateOf(60000.0) }
+    var cveRate by rememberSaveable { mutableDoubleStateOf(14.0) }
+    var cveMonths by rememberSaveable { mutableDoubleStateOf(12.0) }
+    var cveFee by rememberSaveable { mutableDoubleStateOf(499.0) }
+    var cveSaveReturn by rememberSaveable { mutableDoubleStateOf(7.0) }
 
-    var conArea by remember { mutableDoubleStateOf(1200.0) }
-    var conRate by remember { mutableDoubleStateOf(2000.0) }
-    var conContPct by remember { mutableDoubleStateOf(10.0) }
+    var conArea by rememberSaveable { mutableDoubleStateOf(1200.0) }
+    var conRate by rememberSaveable { mutableDoubleStateOf(2000.0) }
+    var conContPct by rememberSaveable { mutableDoubleStateOf(10.0) }
 
-    var tripPeople by remember { mutableDoubleStateOf(4.0) }
-    var tripNights by remember { mutableDoubleStateOf(3.0) }
-    var tripTransport by remember { mutableDoubleStateOf(4500.0) }
-    var tripHotel by remember { mutableDoubleStateOf(3500.0) }
-    var tripFood by remember { mutableDoubleStateOf(900.0) }
+    var tripPeople by rememberSaveable { mutableDoubleStateOf(4.0) }
+    var tripNights by rememberSaveable { mutableDoubleStateOf(3.0) }
+    var tripTransport by rememberSaveable { mutableDoubleStateOf(4500.0) }
+    var tripHotel by rememberSaveable { mutableDoubleStateOf(3500.0) }
+    var tripFood by rememberSaveable { mutableDoubleStateOf(900.0) }
 
-    var bizSetup by remember { mutableDoubleStateOf(400000.0) }
-    var bizFixed by remember { mutableDoubleStateOf(65000.0) }
-    var bizRevenue by remember { mutableDoubleStateOf(180000.0) }
-    var bizVarPct by remember { mutableDoubleStateOf(45.0) }
+    var bizSetup by rememberSaveable { mutableDoubleStateOf(400000.0) }
+    var bizFixed by rememberSaveable { mutableDoubleStateOf(65000.0) }
+    var bizRevenue by rememberSaveable { mutableDoubleStateOf(180000.0) }
+    var bizVarPct by rememberSaveable { mutableDoubleStateOf(45.0) }
 
-    var dpPrice by remember { mutableDoubleStateOf(1000000.0) }
-    var dpPct by remember { mutableDoubleStateOf(20.0) }
-    var dpRate by remember { mutableDoubleStateOf(8.8) }
-    var dpYears by remember { mutableDoubleStateOf(5.0) }
+    var dpPrice by rememberSaveable { mutableDoubleStateOf(1000000.0) }
+    var dpPct by rememberSaveable { mutableDoubleStateOf(20.0) }
+    var dpRate by rememberSaveable { mutableDoubleStateOf(8.8) }
+    var dpYears by rememberSaveable { mutableDoubleStateOf(5.0) }
 
-    var spKw by remember { mutableDoubleStateOf(3.0) }
-    var spCostPerKw by remember { mutableDoubleStateOf(55000.0) }
-    var spBill by remember { mutableDoubleStateOf(4200.0) }
-    var spTariff by remember { mutableDoubleStateOf(8.0) }
+    var spKw by rememberSaveable { mutableDoubleStateOf(3.0) }
+    var spCostPerKw by rememberSaveable { mutableDoubleStateOf(55000.0) }
+    var spBill by rememberSaveable { mutableDoubleStateOf(4200.0) }
+    var spTariff by rememberSaveable { mutableDoubleStateOf(8.0) }
 
-    var rcWatts by remember { mutableDoubleStateOf(1500.0) }
-    var rcHours by remember { mutableDoubleStateOf(6.0) }
-    var rcDays by remember { mutableDoubleStateOf(240.0) }
-    var rcTariff by remember { mutableDoubleStateOf(8.0) }
-    var showDealsSheet by remember { mutableStateOf(false) }
+    var rcWatts by rememberSaveable { mutableDoubleStateOf(1500.0) }
+    var rcHours by rememberSaveable { mutableDoubleStateOf(6.0) }
+    var rcDays by rememberSaveable { mutableDoubleStateOf(240.0) }
+    val language = LocalAppLanguage.current
+    var rcTariff by rememberSaveable { mutableDoubleStateOf(8.0) }
+    var eduTuition by rememberSaveable { mutableDoubleStateOf(120000.0) }
+    var eduLiving by rememberSaveable { mutableDoubleStateOf(8000.0) }
+    var eduSupplies by rememberSaveable { mutableDoubleStateOf(20000.0) }
+    var eduYears by rememberSaveable { mutableDoubleStateOf(3.0) }
+
+    var feeOptA by rememberSaveable { mutableDoubleStateOf(250000.0) }
+    var feeOptB by rememberSaveable { mutableDoubleStateOf(450000.0) }
+    var feeExtras by rememberSaveable { mutableDoubleStateOf(15000.0) }
+    var feeYears by rememberSaveable { mutableDoubleStateOf(2.0) }
+
+    var scholFee by rememberSaveable { mutableDoubleStateOf(300000.0) }
+    var scholPct by rememberSaveable { mutableDoubleStateOf(25.0) }
+    var scholGrant by rememberSaveable { mutableDoubleStateOf(25000.0) }
+    var scholYears by rememberSaveable { mutableDoubleStateOf(3.0) }
+    var showDealsSheet by rememberSaveable { mutableStateOf(false) }
 
     val activeDef = remember(selectedCalculatorId) {
         CalculatorCatalog.all.firstOrNull { it.id == selectedCalculatorId } ?: CalculatorCatalog.all.first()
+    }
+    var categoryFilter by rememberSaveable(activeDef.id) { mutableStateOf(activeDef.categoryId) }
+    val visibleCalculators = remember(categoryFilter) {
+        if (categoryFilter == "all") {
+            CalculatorCatalog.all
+        } else {
+            val ids = com.example.data.category.CategoryPagesCatalog.byId(categoryFilter).calculatorIds
+            ids.mapNotNull { id -> CalculatorCatalog.all.firstOrNull { it.id == id } }
+                .ifEmpty { CalculatorCatalog.all.filter { it.categoryId == categoryFilter } }
+        }
     }
 
     val result = remember(
@@ -181,20 +237,23 @@ fun CalculatorsScreen(
         siPrincipal, siRate, siYears,
         goalAmount, goalYears, goalReturn,
         fuelKm, fuelMileage, fuelPrice,
-        evKm, evRange, evBattery, evRate,
+        evKm, evRange, evBattery, evRate, evPetrolPrice,
         solarBill, solarTariff, solarSun,
         elecUnits, elecFixed,
         tcoPrice, tcoRun, tcoMaint, tcoResale, tcoYears,
         budgetIncome, budgetNeeds, budgetWants,
         infCost, infRate, infYears,
-        rvbPrice, rvbDownPct, rvbLoanRate, rvbRent, rvbRentEsc, rvbYears,
+        rvbPrice, rvbDownPct, rvbLoanRate, rvbLoanTenure, rvbRent, rvbRentEsc, rvbYears,
         cvePrice, cveRate, cveMonths, cveFee, cveSaveReturn,
         conArea, conRate, conContPct,
         tripPeople, tripNights, tripTransport, tripHotel, tripFood,
         bizSetup, bizFixed, bizRevenue, bizVarPct,
         dpPrice, dpPct, dpRate, dpYears,
         spKw, spCostPerKw, spBill, spTariff,
-        rcWatts, rcHours, rcDays, rcTariff
+        rcWatts, rcHours, rcDays, rcTariff,
+        eduTuition, eduLiving, eduSupplies, eduYears,
+        feeOptA, feeOptB, feeExtras, feeYears,
+        scholFee, scholPct, scholGrant, scholYears
     ) {
         when (activeDef.id) {
             "emi" -> CalculatorEngines.calculateEmi(emiPrincipal, emiRate, emiYears)
@@ -202,12 +261,12 @@ fun CalculatorsScreen(
             "simple" -> CalculatorEngines.calculateSimpleInterest(siPrincipal, siRate, siYears)
             "savings" -> CalculatorEngines.calculateMonthlySavingsGoal(goalAmount, goalYears, goalReturn)
             "fuel" -> CalculatorEngines.calculateFuelCost(fuelKm, fuelMileage, fuelPrice)
-            "ev" -> CalculatorEngines.calculateEvCharging(evKm, evRange, evBattery, evRate)
+            "ev" -> CalculatorEngines.calculateEvCharging(evKm, evRange, evBattery, evRate, evPetrolPrice)
             "solar" -> CalculatorEngines.calculateSolarKw(solarBill, solarTariff, solarSun)
             "electricity" -> CalculatorEngines.calculateElectricityBill(elecUnits, elecFixed)
             "tco" -> CalculatorEngines.calculateTco(tcoPrice, tcoRun, tcoMaint, tcoResale, tcoYears)
             "inflation" -> CalculatorEngines.calculateInflation(infCost, infRate, infYears)
-            "rent_vs_buy" -> CalculatorEngines.calculateRentVsBuy(rvbPrice, rvbDownPct, rvbLoanRate, rvbRent, rvbRentEsc, rvbYears)
+            "rent_vs_buy" -> CalculatorEngines.calculateRentVsBuy(rvbPrice, rvbDownPct, rvbLoanRate, rvbRent, rvbRentEsc, rvbYears, rvbLoanTenure)
             "cash_vs_emi" -> CalculatorEngines.calculateCashVsEmi(cvePrice, cveRate, cveMonths, cveFee, cveSaveReturn)
             "construction" -> CalculatorEngines.calculateConstructionCost(conArea, conRate, conContPct)
             "trip" -> CalculatorEngines.calculateTripBudget(tripPeople, tripNights, tripTransport, tripHotel, tripFood)
@@ -215,6 +274,9 @@ fun CalculatorsScreen(
             "down_payment" -> CalculatorEngines.calculateDownPayment(dpPrice, dpPct, dpRate, dpYears)
             "solar_payback" -> CalculatorEngines.calculateSolarPayback(spKw, spCostPerKw, spBill, spTariff)
             "running_cost" -> CalculatorEngines.calculateApplianceRunningCost(rcWatts, rcHours, rcDays, rcTariff)
+            "study_budget" -> CalculatorEngines.calculateStudyBudget(eduTuition, eduLiving, eduSupplies, eduYears)
+            "course_fee_compare" -> CalculatorEngines.calculateCourseFeeComparison(feeOptA, feeOptB, feeExtras, feeYears)
+            "scholarship_calc" -> CalculatorEngines.calculateScholarship(scholFee, scholPct, scholGrant, scholYears)
             else -> CalculatorEngines.calculateBudgetSplit(budgetIncome, budgetNeeds, budgetWants)
         }
     }
@@ -239,28 +301,34 @@ fun CalculatorsScreen(
         bizSetup, bizRevenue,
         dpPrice, dpPct, dpYears,
         spKw, spCostPerKw, spTariff,
-        rcWatts, rcHours, rcTariff
+        rcWatts, rcHours, rcTariff,
+        eduTuition, eduLiving, eduYears,
+        feeOptA, feeOptB, feeYears,
+        scholFee, scholPct, scholGrant
     ) {
         when (activeDef.id) {
             "trip" -> "${tripPeople.toInt()} travelers • ${tripNights.toInt()} nights • Est. ${InrFormatter.format(tripHotel)}/night room"
             "solar" -> "Monthly bill ${InrFormatter.format(solarBill)} • Tariff ₹${InrFormatter.formatDecimal(solarTariff)}/unit"
             "solar_payback" -> "${InrFormatter.formatDecimal(spKw, 1)} kW • ${InrFormatter.format(spCostPerKw)}/kW • ₹${InrFormatter.formatDecimal(spTariff)}/unit"
-            "emi" -> "Loan ${InrFormatter.format(emiPrincipal)} • ${InrFormatter.formatDecimal(emiRate)}% • ${emiYears.toInt()} yrs"
-            "down_payment" -> "Vehicle ${InrFormatter.format(dpPrice)} • ${dpPct.toInt()}% down • ${dpYears.toInt()} yrs"
-            "cash_vs_emi" -> "Item ${InrFormatter.format(cvePrice)} • ${InrFormatter.formatDecimal(cveRate)}% • ${cveMonths.toInt()} mo"
-            "rent_vs_buy" -> "Home ${InrFormatter.format(rvbPrice)} • Rent ${InrFormatter.format(rvbRent)}/mo • ${rvbYears.toInt()} yrs"
-            "construction" -> "${conArea.toInt()} sq ft • ${InrFormatter.format(conRate)}/sq ft"
-            "fuel" -> "${fuelKm.toInt()} km/day • ${InrFormatter.formatDecimal(fuelMileage)} km/L • ₹${InrFormatter.formatDecimal(fuelPrice)}/L"
-            "ev" -> "${evKm.toInt()} km/day • ${evRange.toInt()} km range • ${InrFormatter.formatDecimal(evBattery)} kWh"
-            "running_cost" -> "${rcWatts.toInt()}W • ${InrFormatter.formatDecimal(rcHours, 1)} hrs/day • ₹${InrFormatter.formatDecimal(rcTariff)}/unit"
-            "electricity" -> "${elecUnits.toInt()} units/mo • Fixed ${InrFormatter.format(elecFixed)}"
-            "tco" -> "Purchase ${InrFormatter.format(tcoPrice)} • ${tcoYears.toInt()} yrs ownership"
+            "emi" -> "Loan ${InrFormatter.format(emiPrincipal)} • ${InrFormatter.formatDecimal(emiRate)}% • ${CalculatorEngines.formatTenureYearsAndMonths((emiYears * 12).roundToInt())}"
+            "down_payment" -> "Vehicle ${InrFormatter.format(dpPrice)} • ${InrFormatter.formatDecimal(dpPct, 1)}% down • ${CalculatorEngines.formatTenureYearsAndMonths((dpYears * 12).roundToInt())}"
+            "cash_vs_emi" -> "Item ${InrFormatter.format(cvePrice)} • ${InrFormatter.formatDecimal(cveRate)}% • ${cveMonths.roundToInt()} mo"
+            "rent_vs_buy" -> "Home ${InrFormatter.format(rvbPrice)} • Rent ${InrFormatter.format(rvbRent)}/mo • Loan ${rvbLoanTenure.roundToInt()}y • Horizon ${rvbYears.roundToInt()}y"
+            "construction" -> "${conArea.roundToInt()} sq ft • ${InrFormatter.format(conRate)}/sq ft"
+            "fuel" -> "${fuelKm.roundToInt()} km/day • ${InrFormatter.formatDecimal(fuelMileage)} km/L • ₹${InrFormatter.formatDecimal(fuelPrice)}/L"
+            "ev" -> "${evKm.roundToInt()} km/day • ${evRange.roundToInt()} km range • Petrol ₹${InrFormatter.formatDecimal(evPetrolPrice)}/L"
+            "running_cost" -> "${rcWatts.roundToInt()}W • ${InrFormatter.formatDecimal(rcHours, 1)} hrs/day • ₹${InrFormatter.formatDecimal(rcTariff)}/unit"
+            "electricity" -> "${elecUnits.roundToInt()} units/mo • Fixed ${InrFormatter.format(elecFixed)}"
+            "tco" -> "Purchase ${InrFormatter.format(tcoPrice)} • ${tcoYears.roundToInt()} yrs ownership"
             "margin" -> "Setup ${InrFormatter.format(bizSetup)} • Revenue ${InrFormatter.format(bizRevenue)}/mo"
-            "compound" -> "Principal ${InrFormatter.format(ciPrincipal)} • ${InrFormatter.formatDecimal(ciRate)}% • ${ciYears.toInt()} yrs"
-            "simple" -> "Principal ${InrFormatter.format(siPrincipal)} • ${InrFormatter.formatDecimal(siRate)}% • ${siYears.toInt()} yrs"
-            "savings" -> "Goal ${InrFormatter.format(goalAmount)} • ${goalYears.toInt()} yrs • ${InrFormatter.formatDecimal(goalReturn)}%"
-            "inflation" -> "Today ${InrFormatter.format(infCost)} • ${InrFormatter.formatDecimal(infRate)}% • ${infYears.toInt()} yrs"
-            else -> "Income ${InrFormatter.format(budgetIncome)}/mo • Needs ${budgetNeeds.toInt()}% / Wants ${budgetWants.toInt()}%"
+            "compound" -> "Principal ${InrFormatter.format(ciPrincipal)} • ${InrFormatter.formatDecimal(ciRate)}% • ${ciYears.roundToInt()} yrs"
+            "simple" -> "Principal ${InrFormatter.format(siPrincipal)} • ${InrFormatter.formatDecimal(siRate)}% • ${siYears.roundToInt()} yrs"
+            "savings" -> "Goal ${InrFormatter.format(goalAmount)} • ${goalYears.roundToInt()} yrs • ${InrFormatter.formatDecimal(goalReturn)}%"
+            "inflation" -> "Today ${InrFormatter.format(infCost)} • ${InrFormatter.formatDecimal(infRate)}% • ${infYears.roundToInt()} yrs"
+            "study_budget" -> "Tuition ${InrFormatter.format(eduTuition)}/yr • Hostel ${InrFormatter.format(eduLiving)}/mo • ${eduYears.roundToInt()} yrs"
+            "course_fee_compare" -> "Option A ${InrFormatter.format(feeOptA)} vs Option B ${InrFormatter.format(feeOptB)} • ${feeYears.roundToInt()} yrs"
+            "scholarship_calc" -> "Course fee ${InrFormatter.format(scholFee)} • ${InrFormatter.formatDecimal(scholPct)}% aid + ${InrFormatter.format(scholGrant)} grant"
+            else -> "Income ${InrFormatter.format(budgetIncome)}/mo • Needs ${InrFormatter.formatDecimal(budgetNeeds, 1)}% / Wants ${InrFormatter.formatDecimal(budgetWants, 1)}%"
         }
     }
 
@@ -276,9 +344,10 @@ fun CalculatorsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "Calculators (${CalculatorCatalog.all.size})",
+                        text = if (categoryFilter == "all") "Calculators (${CalculatorCatalog.all.size})"
+                        else "${CatalogCategories.byId(categoryFilter).titleFor(language)} Tools (${visibleCalculators.size})",
                         style = MaterialTheme.typography.headlineLarge
                     )
                     Text(
@@ -289,10 +358,37 @@ fun CalculatorsScreen(
                 }
             }
 
-            // Calculator Selector Strip
+            // Category Filter Chips (shows only tools relevant to the selected category)
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(CalculatorCatalog.all, key = { it.id }) { def ->
+                    items(CatalogCategories.all, key = { it.id }) { cat ->
+                        val selected = categoryFilter == cat.id
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                categoryFilter = cat.id
+                                val firstId = com.example.data.category.CategoryPagesCatalog.byId(cat.id).calculatorIds.firstOrNull()
+                                if (firstId != null) onSelectCalculator(firstId)
+                            },
+                            label = { Text(cat.titleFor(language)) },
+                            modifier = Modifier.testTag("calc_cat_${cat.id}")
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = categoryFilter == "all",
+                            onClick = { categoryFilter = "all" },
+                            label = { Text("All (${CalculatorCatalog.all.size})") },
+                            modifier = Modifier.testTag("calc_cat_all")
+                        )
+                    }
+                }
+            }
+
+            // Calculator Selector Strip (filtered to the active category!)
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(visibleCalculators, key = { it.id }) { def ->
                         val selected = def.id == activeDef.id
                         FilterChip(
                             selected = selected,
@@ -348,7 +444,7 @@ fun CalculatorsScreen(
                             ) {
                                 Icon(Icons.Outlined.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Save")
+                                Text(strings.saveLabel)
                             }
                         }
 
@@ -423,7 +519,7 @@ fun CalculatorsScreen(
                             "emi" -> {
                                 CalcSlider("Loan Principal", InrFormatter.format(emiPrincipal), emiPrincipal, 50000.0..10000000.0) { emiPrincipal = it }
                                 CalcSlider("Annual Interest Rate", "${InrFormatter.formatDecimal(emiRate)}%", emiRate, 4.0..24.0) { emiRate = it }
-                                CalcSlider("Tenure (Years)", "${InrFormatter.formatDecimal(emiYears, 0)} yrs", emiYears, 1.0..30.0) { emiYears = it }
+                                CalcSlider("Tenure (Years)", CalculatorEngines.formatTenureYearsAndMonths((emiYears * 12).roundToInt()), emiYears, 1.0..30.0) { emiYears = it }
                             }
                             "compound" -> {
                                 CalcSlider("Principal Investment", InrFormatter.format(ciPrincipal), ciPrincipal, 10000.0..2500000.0) { ciPrincipal = it }
@@ -450,6 +546,7 @@ fun CalculatorsScreen(
                                 CalcSlider("Real Range / Charge", "${evRange.toInt()} km", evRange, 50.0..500.0) { evRange = it }
                                 CalcSlider("Battery Capacity", "${InrFormatter.formatDecimal(evBattery)} kWh", evBattery, 1.5..80.0) { evBattery = it }
                                 CalcSlider("Electricity Tariff", "₹${InrFormatter.formatDecimal(evRate)}/unit", evRate, 3.0..20.0) { evRate = it }
+                                CalcSlider("Comparison Petrol Price / L", "₹${InrFormatter.formatDecimal(evPetrolPrice)}", evPetrolPrice, 65.0..140.0) { evPetrolPrice = it }
                             }
                             "solar" -> {
                                 CalcSlider("Monthly Electricity Bill", InrFormatter.format(solarBill), solarBill, 1000.0..25000.0) { solarBill = it }
@@ -474,27 +571,28 @@ fun CalculatorsScreen(
                             }
                             "rent_vs_buy" -> {
                                 CalcSlider("Property Price", InrFormatter.format(rvbPrice), rvbPrice, 1500000.0..25000000.0) { rvbPrice = it }
-                                CalcSlider("Down Payment %", "${rvbDownPct.toInt()}%", rvbDownPct, 10.0..50.0) { rvbDownPct = it }
+                                CalcSlider("Down Payment %", "${InrFormatter.formatDecimal(rvbDownPct, 1)}%", rvbDownPct, 10.0..50.0) { rvbDownPct = it }
                                 CalcSlider("Home Loan Rate", "${InrFormatter.formatDecimal(rvbLoanRate)}%", rvbLoanRate, 6.5..12.5) { rvbLoanRate = it }
+                                CalcSlider("Loan Tenure", "${rvbLoanTenure.roundToInt()} yrs", rvbLoanTenure, 5.0..30.0) { rvbLoanTenure = it }
                                 CalcSlider("Monthly Rent", InrFormatter.format(rvbRent), rvbRent, 5000.0..150000.0) { rvbRent = it }
                                 CalcSlider("Yearly Rent Hike", "${InrFormatter.formatDecimal(rvbRentEsc)}%", rvbRentEsc, 0.0..12.0) { rvbRentEsc = it }
-                                CalcSlider("Comparison Horizon", "${rvbYears.toInt()} yrs", rvbYears, 5.0..25.0) { rvbYears = it }
+                                CalcSlider("Comparison Horizon", "${rvbYears.roundToInt()} yrs", rvbYears, 5.0..30.0) { rvbYears = it }
                             }
                             "cash_vs_emi" -> {
                                 CalcSlider("Item Price", InrFormatter.format(cvePrice), cvePrice, 10000.0..500000.0) { cvePrice = it }
                                 CalcSlider("EMI Interest Rate (p.a.)", "${InrFormatter.formatDecimal(cveRate)}%", cveRate, 0.0..28.0) { cveRate = it }
-                                CalcSlider("Tenure (Months)", "${cveMonths.toInt()} mo", cveMonths, 3.0..36.0) { cveMonths = it }
+                                CalcSlider("Tenure (Months)", "${cveMonths.roundToInt()} mo", cveMonths, 3.0..36.0) { cveMonths = it }
                                 CalcSlider("Processing Fee", InrFormatter.format(cveFee), cveFee, 0.0..5000.0) { cveFee = it }
                                 CalcSlider("Cash Savings Return", "${InrFormatter.formatDecimal(cveSaveReturn)}%", cveSaveReturn, 3.0..12.0) { cveSaveReturn = it }
                             }
                             "construction" -> {
-                                CalcSlider("Built-up Area", "${conArea.toInt()} sq ft", conArea, 400.0..5000.0) { conArea = it }
-                                CalcSlider("Rate per sq ft", "₹${conRate.toInt()}/sq ft", conRate, 1300.0..4000.0) { conRate = it }
-                                CalcSlider("Contingency Buffer", "${conContPct.toInt()}%", conContPct, 0.0..20.0) { conContPct = it }
+                                CalcSlider("Built-up Area", "${conArea.roundToInt()} sq ft", conArea, 400.0..5000.0) { conArea = it }
+                                CalcSlider("Rate per sq ft", "₹${conRate.roundToInt()}/sq ft", conRate, 1300.0..4000.0) { conRate = it }
+                                CalcSlider("Contingency Buffer", "${InrFormatter.formatDecimal(conContPct, 1)}%", conContPct, 0.0..20.0) { conContPct = it }
                             }
                             "trip" -> {
-                                CalcSlider("Travelers", "${tripPeople.toInt()} people", tripPeople, 1.0..12.0) { tripPeople = it }
-                                CalcSlider("Nights", "${tripNights.toInt()} nights", tripNights, 1.0..15.0) { tripNights = it }
+                                CalcSlider("Travelers", "${tripPeople.roundToInt()} people", tripPeople, 1.0..12.0) { tripPeople = it }
+                                CalcSlider("Nights", "${tripNights.roundToInt()} nights", tripNights, 1.0..15.0) { tripNights = it }
                                 CalcSlider("Transport / Person", InrFormatter.format(tripTransport), tripTransport, 500.0..35000.0) { tripTransport = it }
                                 CalcSlider("Stay / Room / Night", InrFormatter.format(tripHotel), tripHotel, 800.0..15000.0) { tripHotel = it }
                                 CalcSlider("Food / Person / Day", InrFormatter.format(tripFood), tripFood, 250.0..4000.0) { tripFood = it }
@@ -503,13 +601,13 @@ fun CalculatorsScreen(
                                 CalcSlider("One-time Setup Cost", InrFormatter.format(bizSetup), bizSetup, 25000.0..5000000.0) { bizSetup = it }
                                 CalcSlider("Monthly Fixed Costs", InrFormatter.format(bizFixed), bizFixed, 5000.0..500000.0) { bizFixed = it }
                                 CalcSlider("Monthly Revenue", InrFormatter.format(bizRevenue), bizRevenue, 10000.0..1500000.0) { bizRevenue = it }
-                                CalcSlider("Variable Cost %", "${bizVarPct.toInt()}%", bizVarPct, 5.0..85.0) { bizVarPct = it }
+                                CalcSlider("Variable Cost %", "${InrFormatter.formatDecimal(bizVarPct, 1)}%", bizVarPct, 5.0..85.0) { bizVarPct = it }
                             }
                             "down_payment" -> {
                                 CalcSlider("Vehicle / Asset Price", InrFormatter.format(dpPrice), dpPrice, 60000.0..10000000.0) { dpPrice = it }
-                                CalcSlider("Down Payment %", "${dpPct.toInt()}%", dpPct, 5.0..75.0) { dpPct = it }
+                                CalcSlider("Down Payment %", "${InrFormatter.formatDecimal(dpPct, 1)}%", dpPct, 5.0..75.0) { dpPct = it }
                                 CalcSlider("Loan Rate (p.a.)", "${InrFormatter.formatDecimal(dpRate)}%", dpRate, 4.0..20.0) { dpRate = it }
-                                CalcSlider("Tenure (Years)", "${dpYears.toInt()} yrs", dpYears, 1.0..10.0) { dpYears = it }
+                                CalcSlider("Tenure (Years)", CalculatorEngines.formatTenureYearsAndMonths((dpYears * 12).roundToInt()), dpYears, 1.0..10.0) { dpYears = it }
                             }
                             "solar_payback" -> {
                                 CalcSlider("System Size (kW)", "${InrFormatter.formatDecimal(spKw, 1)} kW", spKw, 1.0..10.0) { spKw = it }
@@ -523,10 +621,28 @@ fun CalculatorsScreen(
                                 CalcSlider("Active Days / Year", "${rcDays.toInt()} days", rcDays, 30.0..365.0) { rcDays = it }
                                 CalcSlider("Electricity Tariff", "₹${InrFormatter.formatDecimal(rcTariff)}/u", rcTariff, 3.0..16.0) { rcTariff = it }
                             }
+                            "study_budget" -> {
+                                CalcSlider("Annual Tuition Fee", InrFormatter.format(eduTuition), eduTuition, 0.0..1500000.0) { eduTuition = it }
+                                CalcSlider("Hostel / Living / Month", InrFormatter.format(eduLiving), eduLiving, 0.0..50000.0) { eduLiving = it }
+                                CalcSlider("Books, Laptop & Exams / Year", InrFormatter.format(eduSupplies), eduSupplies, 0.0..150000.0) { eduSupplies = it }
+                                CalcSlider("Course Duration", "${eduYears.toInt()} yrs", eduYears, 1.0..6.0) { eduYears = it }
+                            }
+                            "course_fee_compare" -> {
+                                CalcSlider("Option A Total Fee", InrFormatter.format(feeOptA), feeOptA, 5000.0..3000000.0) { feeOptA = it }
+                                CalcSlider("Option B Total Fee", InrFormatter.format(feeOptB), feeOptB, 5000.0..3000000.0) { feeOptB = it }
+                                CalcSlider("Shared Extras / Year", InrFormatter.format(feeExtras), feeExtras, 0.0..200000.0) { feeExtras = it }
+                                CalcSlider("Course Duration", "${feeYears.toInt()} yrs", feeYears, 1.0..6.0) { feeYears = it }
+                            }
+                            "scholarship_calc" -> {
+                                CalcSlider("Total Course Fee", InrFormatter.format(scholFee), scholFee, 5000.0..3000000.0) { scholFee = it }
+                                CalcSlider("Scholarship Coverage %", "${InrFormatter.formatDecimal(scholPct)}%", scholPct, 0.0..100.0) { scholPct = it }
+                                CalcSlider("Fixed Grant / Stipend", InrFormatter.format(scholGrant), scholGrant, 0.0..500000.0) { scholGrant = it }
+                                CalcSlider("Course Duration", "${scholYears.toInt()} yrs", scholYears, 1.0..6.0) { scholYears = it }
+                            }
                             else -> {
                                 CalcSlider("Monthly Income", InrFormatter.format(budgetIncome), budgetIncome, 10000.0..500000.0) { budgetIncome = it }
-                                CalcSlider("Needs Allocation", "${budgetNeeds.toInt()}%", budgetNeeds, 20.0..75.0) { budgetNeeds = it }
-                                CalcSlider("Wants Allocation", "${budgetWants.toInt()}%", budgetWants, 5.0..(95.0 - budgetNeeds).coerceAtLeast(10.0)) { budgetWants = it }
+                                CalcSlider("Needs Allocation", "${InrFormatter.formatDecimal(budgetNeeds, 1)}%", budgetNeeds, 20.0..75.0) { budgetNeeds = it }
+                                CalcSlider("Wants Allocation", "${InrFormatter.formatDecimal(budgetWants, 1)}%", budgetWants, 5.0..(95.0 - budgetNeeds).coerceAtLeast(10.0)) { budgetWants = it }
                             }
                         }
                     }
@@ -550,15 +666,15 @@ fun CalculatorsScreen(
                             val savingsPct = (100.0 - budgetNeeds - budgetWants).coerceAtLeast(0.0)
                             DonutSplitChart(
                                 segments = listOf(
-                                    Triple("Needs (${budgetNeeds.toInt()}%)", budgetIncome * budgetNeeds / 100.0, MaterialTheme.colorScheme.primary),
-                                    Triple("Wants (${budgetWants.toInt()}%)", budgetIncome * budgetWants / 100.0, MaterialTheme.colorScheme.tertiary),
-                                    Triple("Savings (${savingsPct.toInt()}%)", budgetIncome * savingsPct / 100.0, MaterialTheme.colorScheme.secondary)
+                                    Triple("Needs (${InrFormatter.formatDecimal(budgetNeeds, 1)}%)", budgetIncome * budgetNeeds / 100.0, MaterialTheme.colorScheme.primary),
+                                    Triple("Wants (${InrFormatter.formatDecimal(budgetWants, 1)}%)", budgetIncome * budgetWants / 100.0, MaterialTheme.colorScheme.tertiary),
+                                    Triple("Savings (${InrFormatter.formatDecimal(savingsPct, 1)}%)", budgetIncome * savingsPct / 100.0, MaterialTheme.colorScheme.secondary)
                                 ),
                                 centerLabel = "Income",
                                 centerValue = InrFormatter.formatCompact(budgetIncome)
                             )
                         } else {
-                            val isStacked = activeDef.id in listOf("emi", "compound", "simple", "savings", "tco", "inflation", "cash_vs_emi")
+                            val isStacked = activeDef.id in listOf("emi", "compound", "simple", "savings", "tco", "inflation", "cash_vs_emi", "study_budget", "course_fee_compare", "scholarship_calc")
                             DualBarChart(
                                 bars = result.bars,
                                 primaryLegend = result.primaryLegend,
@@ -583,34 +699,79 @@ fun CalculatorsScreen(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            val spentTotal = expenses.sumOf { it.amountInr }
+                            val filteredExpenses = remember(expenses, expenseThisMonthOnly) {
+                                filterExpensesByPeriod(expenses, expenseThisMonthOnly)
+                            }
+                            val spentTotal = remember(filteredExpenses) {
+                                filteredExpenses.sumOf { it.amountInr }
+                            }
+                            val parsedExpenseAmt = parseEditableNumber(expenseAmount)
+                            val titleInvalid = expenseAttempted && expenseTitle.trim().isEmpty()
+                            val amountInvalid = expenseAttempted && (parsedExpenseAmt == null || parsedExpenseAmt <= 0.0)
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Daily Expense Tracker", style = MaterialTheme.typography.titleMedium)
+                                Text(strings.expenseTrackerTitle, style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    "Total: ${InrFormatter.format(spentTotal)}",
+                                    "${strings.expenseTotalPrefix}: ${InrFormatter.format(spentTotal)}",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = expenseThisMonthOnly,
+                                    onClick = { expenseThisMonthOnly = true },
+                                    label = { Text(strings.expenseThisMonth) },
+                                    modifier = Modifier.testTag("expense_filter_month")
+                                )
+                                FilterChip(
+                                    selected = !expenseThisMonthOnly,
+                                    onClick = { expenseThisMonthOnly = false },
+                                    label = { Text("${strings.expenseAllHistory} (${expenses.size})") },
+                                    modifier = Modifier.testTag("expense_filter_all")
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
                                     value = expenseTitle,
-                                    onValueChange = { expenseTitle = it },
-                                    label = { Text("Expense") },
+                                    onValueChange = {
+                                        expenseTitle = it
+                                        expenseAttempted = false
+                                    },
+                                    label = { Text(strings.expenseTitleLabel) },
+                                    isError = titleInvalid,
                                     singleLine = true,
                                     modifier = Modifier.weight(1.3f).testTag("expense_title_input")
                                 )
                                 OutlinedTextField(
                                     value = expenseAmount,
-                                    onValueChange = { expenseAmount = it },
-                                    label = { Text("₹") },
+                                    onValueChange = {
+                                        expenseAmount = it
+                                        expenseAttempted = false
+                                    },
+                                    label = { Text(strings.expenseAmountLabel) },
+                                    isError = amountInvalid,
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier.weight(0.8f).testTag("expense_amount_input")
+                                    modifier = Modifier.weight(0.9f).testTag("expense_amount_input")
+                                )
+                            }
+                            if (titleInvalid) {
+                                Text(
+                                    text = strings.expenseTitleError,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                            if (amountInvalid) {
+                                Text(
+                                    text = strings.expenseAmountError,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
                                 )
                             }
                             Row(
@@ -629,27 +790,29 @@ fun CalculatorsScreen(
                                 }
                                 Button(
                                     onClick = {
-                                        val amt = expenseAmount.toDoubleOrNull() ?: 0.0
-                                        if (expenseTitle.isNotBlank() && amt > 0) {
+                                        expenseAttempted = true
+                                        val amt = parseEditableNumber(expenseAmount) ?: 0.0
+                                        if (expenseTitle.isNotBlank() && amt > 0.0) {
                                             onAddExpense(expenseTitle.trim(), expenseBucket, amt)
                                             expenseTitle = ""
                                             expenseAmount = ""
+                                            expenseAttempted = false
                                         }
                                     },
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.testTag("add_expense_button")
                                 ) {
-                                    Icon(Icons.Outlined.Add, contentDescription = "Log expense", modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Outlined.Add, contentDescription = strings.addLabel, modifier = Modifier.size(18.dp))
                                 }
                             }
-                            if (expenses.isEmpty()) {
+                            if (filteredExpenses.isEmpty()) {
                                 Text(
-                                    "Log daily expenses above to track against your monthly budget in the cloud.",
+                                    strings.expenseEmptyHint,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             } else {
-                                expenses.take(10).forEach { exp ->
+                                filteredExpenses.forEach { exp ->
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -670,7 +833,7 @@ fun CalculatorsScreen(
                                             fontWeight = FontWeight.Bold
                                         )
                                         IconButton(onClick = { onDeleteExpense(exp.id) }) {
-                                            Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete expense", modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Outlined.DeleteOutline, contentDescription = strings.deleteLabel, modifier = Modifier.size(18.dp))
                                         }
                                     }
                                 }
@@ -746,6 +909,9 @@ fun CalculatorsScreen(
             "down_payment" -> dpPrice.toLong()
             "rent_vs_buy" -> rvbPrice.toLong()
             "solar_payback" -> (spKw * spCostPerKw).toLong()
+            "study_budget" -> ((eduTuition + eduLiving * 12.0 + eduSupplies) * eduYears).toLong()
+            "course_fee_compare" -> (minOf(feeOptA, feeOptB) + feeExtras * feeYears).toLong()
+            "scholarship_calc" -> scholFee.toLong()
             else -> null
         }
         com.example.ui.components.CalculatorDealsSheet(
@@ -773,10 +939,23 @@ private fun CalcSlider(
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(valueText, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            EditableValueChip(
+                label = label,
+                valueText = valueText,
+                value = value,
+                range = range,
+                textStyle = MaterialTheme.typography.titleSmall,
+                onConfirmValue = onValueChange
+            )
         }
         Slider(
             value = value.toFloat().coerceIn(range.start.toFloat(), range.endInclusive.toFloat()),

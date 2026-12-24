@@ -141,6 +141,7 @@ fun HomeScreen(
     onOpenGuides: (categoryId: String, searchQuery: String) -> Unit,
     onAskAi: (question: String) -> Unit = { q -> onOpenGuides("all", q) },
     onOpenHistory: () -> Unit = {},
+    onOpenFinance: () -> Unit = {},
     onExploreAllCompare: () -> Unit,
     onExploreAllCalculators: () -> Unit
 ) {
@@ -594,6 +595,81 @@ fun HomeScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            // 2b. Finance Department Quick Entry Card (isolated pastel lavender accent)
+            item {
+                val finBg = if (useDark) Color(0xFF1F1B38) else Color(0xFFF3EEFD)
+                val finBorder = if (useDark) Color(0xFF393066) else Color(0xFFE0D6F7)
+                val finAccent = if (useDark) Color(0xFFC4B5FD) else Color(0xFF6B53BF)
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .shadow(
+                            elevation = if (useDark) 0.dp else 6.dp,
+                            shape = RoundedCornerShape(20.dp),
+                            ambientColor = finAccent.copy(alpha = 0.12f),
+                            spotColor = finAccent.copy(alpha = 0.14f)
+                        )
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable(onClick = onOpenFinance)
+                        .testTag("home_open_finance_card"),
+                    shape = RoundedCornerShape(20.dp),
+                    color = finBg,
+                    border = BorderStroke(1.dp, finBorder)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (useDark) Color(0xFF2D2552) else Color.White),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AccountBalance,
+                                contentDescription = "Finance Department",
+                                tint = finAccent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = when (language) {
+                                    AppLanguage.HI -> "वित्त विभाग (Finance)"
+                                    AppLanguage.MR -> "वित्त विभाग (Finance)"
+                                    AppLanguage.EN -> "Finance Department"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = headingColor
+                            )
+                            Text(
+                                text = when (language) {
+                                    AppLanguage.HI -> "लाइव मार्केट, समाचार, निवेश तुलना और 60+ टूल"
+                                    AppLanguage.MR -> "लाइव्ह मार्केट, बातम्या, गुंतवणूक तुलना व 60+ टूल्स"
+                                    AppLanguage.EN -> "Live markets, news, compare FD/SIP/PPF & 60+ tools"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = subtitleColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                            contentDescription = "Open Finance Department",
+                            tint = finAccent,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }

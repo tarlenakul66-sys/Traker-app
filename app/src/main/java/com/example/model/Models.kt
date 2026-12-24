@@ -89,6 +89,9 @@ data class UserProfile(
     val themeMode: String = ThemeMode.SYSTEM.code,
     val monthlyBudgetInr: Double = 50000.0,
     val defaultPriority: String = PriorityFocus.BALANCED.code,
+    val countryCode: String = "IN",
+    val currencyCode: String = "INR",
+    val onboardingCompleted: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
