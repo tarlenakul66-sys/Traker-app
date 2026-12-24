@@ -102,7 +102,9 @@ fun GuidesScreen(
     onOpenComparison: (String) -> Unit,
     onAiLanguageModeChange: (categoryId: String, mode: ChatLanguageMode) -> Unit,
     onAiSendMessage: (categoryId: String, message: String, budgetMinInr: Long?, budgetMaxInr: Long?) -> Unit,
-    onAiClearChat: (categoryId: String) -> Unit
+    onAiClearChat: (categoryId: String) -> Unit,
+    pendingAiPrompt: String = "",
+    onAiPromptConsumed: () -> Unit = {}
 ) {
     val strings = LocalDecidelyStrings.current
     val language = LocalAppLanguage.current
@@ -126,8 +128,11 @@ fun GuidesScreen(
     var selectedOptionForDetail by remember { mutableStateOf<BudgetOptionItem?>(null) }
 
     // Prompt user for INR price range FIRST whenever they enter a category without a set budget yet
-    LaunchedEffect(activeCategoryId) {
-        if (!selectedBudgets.containsKey(activeCategoryId)) {
+    // (Skip when arriving straight from Home "Ask AI" so the user gets their answer immediately)
+    LaunchedEffect(activeCategoryId, pendingAiPrompt) {
+        if (pendingAiPrompt.isNotBlank()) {
+            showBudgetDialog = false
+        } else if (!selectedBudgets.containsKey(activeCategoryId)) {
             showBudgetDialog = true
         }
     }
@@ -162,6 +167,27 @@ fun GuidesScreen(
                 onSelectCategory(match.categoryId)
             }
             onSearchQueryConsumed()
+        }
+    }
+
+    LaunchedEffect(pendingAiPrompt, activeCategoryId) {
+        if (pendingAiPrompt.isNotBlank()) {
+            showBudgetDialog = false
+            val promptToSend = pendingAiPrompt
+            val targetCat = if (promptToSend == "__OPEN_AI__") activeCategoryId else {
+                CategoryPagesCatalog.searchMatchingCategoryIds(promptToSend).firstOrNull()?.categoryId
+                    ?: activeCategoryId
+            }
+            if (targetCat != activeCategoryId) {
+                onSelectCategory(targetCat)
+            } else {
+                onAiPromptConsumed()
+                if (promptToSend != "__OPEN_AI__") {
+                    val chosen = selectedBudgets[targetCat] ?: activeBudget
+                    onAiSendMessage(targetCat, promptToSend, chosen.first, chosen.second)
+                }
+                listState.animateScrollToItem(11)
+            }
         }
     }
 

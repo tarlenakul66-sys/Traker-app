@@ -1,11 +1,18 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,18 +28,35 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BusinessCenter
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CompareArrows
-import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.Flight
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.LocalGasStation
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Percent
+import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +69,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,15 +79,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
+import androidx.compose.ui.unit.sp
 import com.example.data.CatalogCategories
 import com.example.data.CatalogRepository
 import com.example.data.DecisionGuidesCatalog
@@ -69,16 +97,37 @@ import com.example.domain.CalculatorCatalog
 import com.example.i18n.LocalAppLanguage
 import com.example.i18n.LocalDecidelyStrings
 import com.example.model.AppLanguage
-import com.example.model.ComparisonTemplate
-import com.example.model.DataSourceType
 import com.example.model.DecisionCategory
 import com.example.model.DecisionHistoryEntry
 import com.example.model.ThemeMode
-import com.example.ui.components.DataTrustBadge
-import com.example.ui.components.DecidelyBrandMark
-import com.example.ui.components.LanguageSwitcherPill
 import com.example.ui.components.categoryIcon
-import com.example.util.InrFormatter
+import com.example.ui.theme.DecidelyDarkNavy
+import com.example.ui.theme.DecidelyLightPurple
+import com.example.ui.theme.DecidelyMutedNavy
+import com.example.ui.theme.DecidelyRoyalBlue
+import com.example.ui.theme.DecidelySoftGreen
+import com.example.ui.theme.DecidelySoftSky
+import com.example.ui.theme.DecidelySoftSlate
+
+private data class HomeCategoryTile(
+    val id: String,
+    val title: String,
+    val description: String,
+    val icon: ImageVector,
+    val lightBg: Color,
+    val iconTint: Color,
+    val actionType: String, // "category", "compare", "more"
+    val categoryId: String = ""
+)
+
+private data class PopularToolTile(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val lightBg: Color,
+    val iconTint: Color
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,13 +139,25 @@ fun HomeScreen(
     onOpenComparison: (String) -> Unit,
     onOpenCalculator: (String) -> Unit,
     onOpenGuides: (categoryId: String, searchQuery: String) -> Unit,
+    onAskAi: (question: String) -> Unit = { q -> onOpenGuides("all", q) },
+    onOpenHistory: () -> Unit = {},
     onExploreAllCompare: () -> Unit,
     onExploreAllCalculators: () -> Unit
 ) {
     val strings = LocalDecidelyStrings.current
     val language = LocalAppLanguage.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val systemDark = isSystemInDarkTheme()
+    val useDark = when (themeMode) {
+        ThemeMode.SYSTEM -> systemDark
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+
     var searchQuery by remember { mutableStateOf("") }
+    var aiPromptText by remember { mutableStateOf("") }
     var selectedCategorySheet by remember { mutableStateOf<DecisionCategory?>(null) }
+    var showMoreCategoriesSheet by remember { mutableStateOf(false) }
 
     val matchingTemplates = remember(searchQuery) {
         CatalogRepository.search(searchQuery)
@@ -124,102 +185,356 @@ fun HomeScreen(
         else DecisionGuidesCatalog.search(searchQuery)
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize(),
+    val categoryTiles = remember(language, strings, useDark) {
+        val sky = if (useDark) Color(0xFF15243A) else DecidelySoftSky
+        val purple = if (useDark) Color(0xFF1F1B38) else DecidelyLightPurple
+        val green = if (useDark) Color(0xFF122820) else DecidelySoftGreen
+        val slate = if (useDark) Color(0xFF192233) else DecidelySoftSlate
+
+        val blueTint = if (useDark) Color(0xFF7CB2FF) else DecidelyRoyalBlue
+        val purpleTint = if (useDark) Color(0xFFB5A8FF) else Color(0xFF5B4BDB)
+        val greenTint = if (useDark) Color(0xFF6EE7B7) else Color(0xFF1D7A4C)
+
+        listOf(
+            HomeCategoryTile(
+                id = "vehicles",
+                title = when (language) {
+                    AppLanguage.HI -> "कार और वाहन"
+                    AppLanguage.MR -> "कार आणि वाहने"
+                    AppLanguage.EN -> "Cars & Vehicles"
+                },
+                description = when (language) {
+                    AppLanguage.HI -> "EV, पेट्रोल व ईंधन तुलना"
+                    AppLanguage.MR -> "EV, पेट्रोल व इंधन तुलना"
+                    AppLanguage.EN -> "Compare cars, EVs & fuel"
+                },
+                icon = Icons.Outlined.DirectionsCar,
+                lightBg = sky,
+                iconTint = blueTint,
+                actionType = "category",
+                categoryId = "vehicles"
+            ),
+            HomeCategoryTile(
+                id = "technology",
+                title = when (language) {
+                    AppLanguage.HI -> "मोबाइल और टेक"
+                    AppLanguage.MR -> "मोबाईल आणि टेक"
+                    AppLanguage.EN -> "Mobiles & Technology"
+                },
+                description = when (language) {
+                    AppLanguage.HI -> "फ़ोन, लैपटॉप व स्पेक्स"
+                    AppLanguage.MR -> "फोन, लॅपटॉप व स्पेक्स"
+                    AppLanguage.EN -> "Phones, laptops & specs"
+                },
+                icon = Icons.Outlined.Smartphone,
+                lightBg = purple,
+                iconTint = purpleTint,
+                actionType = "category",
+                categoryId = "technology"
+            ),
+            HomeCategoryTile(
+                id = "money",
+                title = when (language) {
+                    AppLanguage.HI -> "पैसा और वित्त"
+                    AppLanguage.MR -> "पैसा आणि वित्त"
+                    AppLanguage.EN -> "Money & Finance"
+                },
+                description = when (language) {
+                    AppLanguage.HI -> "लोन, EMI और स्मार्ट बचत"
+                    AppLanguage.MR -> "कर्ज, EMI आणि स्मार्ट बचत"
+                    AppLanguage.EN -> "Loans, EMI & smart savings"
+                },
+                icon = Icons.Outlined.AccountBalanceWallet,
+                lightBg = green,
+                iconTint = greenTint,
+                actionType = "category",
+                categoryId = "money"
+            ),
+            HomeCategoryTile(
+                id = "shopping",
+                title = when (language) {
+                    AppLanguage.HI -> "शॉपिंग"
+                    AppLanguage.MR -> "शॉपिंग"
+                    AppLanguage.EN -> "Shopping"
+                },
+                description = when (language) {
+                    AppLanguage.HI -> "उत्पाद, ब्रांड और डील्स"
+                    AppLanguage.MR -> "उत्पादने, ब्रँड व डील्स"
+                    AppLanguage.EN -> "Appliances, brands & deals"
+                },
+                icon = Icons.Outlined.ShoppingBag,
+                lightBg = slate,
+                iconTint = blueTint,
+                actionType = "category",
+                categoryId = "products"
+            ),
+            HomeCategoryTile(
+                id = "business",
+                title = when (language) {
+                    AppLanguage.HI -> "बिज़नेस"
+                    AppLanguage.MR -> "व्यवसाय"
+                    AppLanguage.EN -> "Business"
+                },
+                description = when (language) {
+                    AppLanguage.HI -> "मार्जिन, लागत और स्टार्टअप"
+                    AppLanguage.MR -> "मार्जिन, खर्च आणि स्टार्टअप"
+                    AppLanguage.EN -> "Margins, costs & startups"
+                },
+                icon = Icons.Outlined.BusinessCenter,
+                lightBg = green,
+                iconTint = greenTint,
+                actionType = "category",
+                categoryId = "business"
+            ),
+            HomeCategoryTile(
+                id = "education",
+                title = when (language) {
+                    AppLanguage.HI -> "शिक्षा"
+                    AppLanguage.MR -> "शिक्षण"
+                    AppLanguage.EN -> "Education"
+                },
+                description = when (language) {
+                    AppLanguage.HI -> "कॉलेज, कोर्स और फ़ीस"
+                    AppLanguage.MR -> "कॉलेज, कोर्स आणि फी"
+                    AppLanguage.EN -> "Colleges, courses & fees"
+                },
+                icon = Icons.Outlined.School,
+                lightBg = purple,
+                iconTint = purpleTint,
+                actionType = "category",
+                categoryId = "education"
+            ),
+            HomeCategoryTile(
+                id = "daily_decisions",
+                title = when (language) {
+                    AppLanguage.HI -> "दैनिक निर्णय"
+                    AppLanguage.MR -> "दैनंदिन निर्णय"
+                    AppLanguage.EN -> "Daily Decisions"
+                },
+                description = when (language) {
+                    AppLanguage.HI -> "तेज़ तुलना और स्मार्ट पसंद"
+                    AppLanguage.MR -> "झटपट तुलना आणि निवड"
+                    AppLanguage.EN -> "Compare options side by side"
+                },
+                icon = Icons.Outlined.Lightbulb,
+                lightBg = sky,
+                iconTint = blueTint,
+                actionType = "compare"
+            ),
+            HomeCategoryTile(
+                id = "more",
+                title = strings.moreCategoriesTitle,
+                description = when (language) {
+                    AppLanguage.HI -> "सोलर, घर और यात्रा"
+                    AppLanguage.MR -> "सोलर, घर आणि प्रवास"
+                    AppLanguage.EN -> "Solar, home & travel"
+                },
+                icon = Icons.Outlined.GridView,
+                lightBg = slate,
+                iconTint = purpleTint,
+                actionType = "more"
+            )
+        )
+    }
+
+    val popularTools = remember(strings, useDark) {
+        val sky = if (useDark) Color(0xFF15243A) else DecidelySoftSky
+        val purple = if (useDark) Color(0xFF1F1B38) else DecidelyLightPurple
+        val green = if (useDark) Color(0xFF122820) else DecidelySoftGreen
+        val blueTint = if (useDark) Color(0xFF7CB2FF) else DecidelyRoyalBlue
+        val purpleTint = if (useDark) Color(0xFFB5A8FF) else Color(0xFF5B4BDB)
+        val greenTint = if (useDark) Color(0xFF6EE7B7) else Color(0xFF1D7A4C)
+
+        listOf(
+            PopularToolTile("simple", strings.calculatorTitles["simple"] ?: "Simple Interest", "Quick interest", Icons.Outlined.Percent, green, greenTint),
+            PopularToolTile("emi", strings.calculatorTitles["emi"] ?: "Loan EMI", "Monthly payment", Icons.Outlined.AccountBalance, sky, blueTint),
+            PopularToolTile("budget", strings.calculatorTitles["budget"] ?: "Budget Calculator", "50/30/20 planner", Icons.Outlined.AccountBalanceWallet, purple, purpleTint),
+            PopularToolTile("compound", strings.calculatorTitles["compound"] ?: "Compound Interest", "Growth projection", Icons.Outlined.TrendingUp, sky, blueTint),
+            PopularToolTile("savings", strings.calculatorTitles["savings"] ?: "Savings Goal", "Monthly target", Icons.Outlined.Savings, green, greenTint),
+            PopularToolTile("solar_payback", strings.calculatorTitles["solar_payback"] ?: "Solar Payback", "ROI & subsidy", Icons.Outlined.WbSunny, purple, purpleTint),
+            PopularToolTile("fuel", strings.calculatorTitles["fuel"] ?: "Fuel Cost", "Daily petrol cost", Icons.Outlined.LocalGasStation, sky, blueTint),
+            PopularToolTile("trip", strings.calculatorTitles["trip"] ?: "Trip Budget", "Travel planner", Icons.Outlined.Flight, green, greenTint)
+        )
+    }
+
+    val headingColor = if (useDark) MaterialTheme.colorScheme.onBackground else DecidelyDarkNavy
+    val subtitleColor = if (useDark) MaterialTheme.colorScheme.onSurfaceVariant else DecidelyMutedNavy
+    val cardSurface = MaterialTheme.colorScheme.surface
+    val cardBorder = if (useDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFE7EEF7)
+
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
+        val isTablet = maxWidth >= 680.dp
+        val categoryColumns = if (isTablet) 4 else 2
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 840.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .widthIn(max = 960.dp),
+            contentPadding = PaddingValues(
+                horizontal = if (isTablet) 24.dp else 16.dp,
+                vertical = 16.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
-            // Compact brand subtitle (logo, language & theme toggle sit in the global top bar)
+            // 1. Welcome Section
             item {
-                Text(
-                    text = strings.tagline,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            // Search bar
-            item {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("home_search_input"),
-                    placeholder = {
-                        Text(
-                            text = strings.searchPlaceholder,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Outlined.Search,
-                            contentDescription = "Search",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Outlined.Close, contentDescription = "Clear search")
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                        .padding(start = 2.dp, end = 2.dp, top = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = strings.welcomeTitle,
+                        style = if (isTablet) {
+                            MaterialTheme.typography.displayMedium
+                        } else {
+                            MaterialTheme.typography.headlineLarge
+                        },
+                        fontWeight = FontWeight.Bold,
+                        color = headingColor,
+                        lineHeight = if (isTablet) 36.sp else 31.sp
                     )
-                )
+                    Text(
+                        text = strings.welcomeSubtitle,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = subtitleColor
+                    )
+                }
             }
 
-            // Inline search results when user types
-            if (searchQuery.isNotBlank()) {
-                item {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
+            // 2. Large Clean Search Bar
+            item {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .shadow(
+                            elevation = if (useDark) 0.dp else 10.dp,
+                            shape = RoundedCornerShape(18.dp),
+                            ambientColor = DecidelyRoyalBlue.copy(alpha = 0.08f),
+                            spotColor = DecidelyRoyalBlue.copy(alpha = 0.10f)
+                        ),
+                    shape = RoundedCornerShape(18.dp),
+                    color = cardSurface,
+                    border = BorderStroke(1.dp, cardBorder)
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_search_input"),
+                        placeholder = {
+                            Text(
+                                text = strings.homeSearchPlaceholder,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = subtitleColor.copy(alpha = 0.85f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Search,
+                                contentDescription = "Search",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(
+                                        Icons.Outlined.Close,
+                                        contentDescription = "Clear search",
+                                        tint = subtitleColor
+                                    )
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                keyboardController?.hide()
+                                if (searchQuery.isNotBlank()) {
+                                    onOpenGuides("all", searchQuery.trim())
+                                }
+                            }
+                        ),
                         shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = Color.Transparent
+                        )
+                    )
+                }
+            }
+
+            // Inline Search Results (smooth reveal when typing)
+            item {
+                AnimatedVisibility(
+                    visible = searchQuery.isNotBlank(),
+                    enter = fadeIn(tween(180)) + expandVertically(tween(220)),
+                    exit = fadeOut(tween(140)) + shrinkVertically(tween(180))
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .shadow(
+                                elevation = if (useDark) 0.dp else 8.dp,
+                                shape = RoundedCornerShape(20.dp),
+                                ambientColor = DecidelyRoyalBlue.copy(alpha = 0.06f),
+                                spotColor = DecidelyRoyalBlue.copy(alpha = 0.08f)
+                            ),
+                        shape = RoundedCornerShape(20.dp),
+                        color = cardSurface,
+                        border = BorderStroke(1.dp, cardBorder)
                     ) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            // Direct Ask AI shortcut
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
-                                    .clickable { onOpenGuides("all", searchQuery) }
-                                    .padding(12.dp),
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            colors = if (useDark) {
+                                                listOf(Color(0xFF15243A), Color(0xFF211C3D))
+                                            } else {
+                                                listOf(DecidelySoftSky, DecidelyLightPurple)
+                                            }
+                                        )
+                                    )
+                                    .clickable {
+                                        val q = searchQuery.trim()
+                                        if (q.isNotEmpty()) {
+                                            keyboardController?.hide()
+                                            onAskAi(q)
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Icon(
-                                    Icons.Outlined.MenuBook,
+                                    Icons.Outlined.AutoAwesome,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = "Search guides & portals: \"$searchQuery\"",
+                                    text = "Ask AI: \"$searchQuery\"",
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    color = headingColor,
                                     modifier = Modifier.weight(1f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -231,91 +546,51 @@ fun HomeScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
-                            matchingGuides.take(3).forEach { guide ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable { onOpenGuides(guide.categoryId, guide.title) }
-                                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.MenuBook,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(guide.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(
-                                            guide.summary,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                            matchingTemplates.take(3).forEach { tmpl ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable { onOpenComparison(tmpl.id) }
-                                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.CompareArrows,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(tmpl.title, style = MaterialTheme.typography.titleSmall)
-                                        Text(
-                                            tmpl.subtitle,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    DataTrustBadge(DataSourceType.DEMO_BENCHMARK)
-                                }
+
+                            matchingCategories.take(3).forEach { cat ->
+                                SearchResultRow(
+                                    icon = categoryIcon(cat.id),
+                                    title = cat.titleFor(language),
+                                    subtitle = cat.subtopics.take(2).joinToString(" • "),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    onClick = { selectedCategorySheet = cat }
+                                )
                             }
                             matchingCalcs.take(3).forEach { calc ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable { onOpenCalculator(calc.id) }
-                                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.Calculate,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Text(
-                                        strings.calculatorTitles[calc.id] ?: calc.id,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
+                                SearchResultRow(
+                                    icon = Icons.Outlined.Calculate,
+                                    title = strings.calculatorTitles[calc.id] ?: calc.id,
+                                    subtitle = strings.calculatorDescs[calc.id].orEmpty(),
+                                    tint = if (useDark) Color(0xFF6EE7B7) else Color(0xFF1D7A4C),
+                                    onClick = { onOpenCalculator(calc.id) }
+                                )
                             }
-                            if (matchingGuides.isEmpty() && matchingTemplates.isEmpty() && matchingCalcs.isEmpty() && matchingCategories.isEmpty()) {
+                            matchingTemplates.take(3).forEach { tmpl ->
+                                SearchResultRow(
+                                    icon = Icons.Outlined.CompareArrows,
+                                    title = tmpl.title,
+                                    subtitle = tmpl.subtitle,
+                                    tint = if (useDark) Color(0xFFB5A8FF) else Color(0xFF5B4BDB),
+                                    onClick = { onOpenComparison(tmpl.id) }
+                                )
+                            }
+                            matchingGuides.take(2).forEach { guide ->
+                                SearchResultRow(
+                                    icon = Icons.Outlined.MenuBook,
+                                    title = guide.title,
+                                    subtitle = guide.summary,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    onClick = { onOpenGuides(guide.categoryId, guide.title) }
+                                )
+                            }
+                            if (matchingCategories.isEmpty() && matchingCalcs.isEmpty() &&
+                                matchingTemplates.isEmpty() && matchingGuides.isEmpty()
+                            ) {
                                 Text(
-                                    text = "No preset matched—tap above to browse all manual guides & portals.",
+                                    text = "No exact match — tap Ask AI above or browse all guides.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = subtitleColor,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                                 )
                             }
                         }
@@ -323,456 +598,459 @@ fun HomeScreen(
                 }
             }
 
-            // Decision Guides & Official Portals Hero Card
+            // 3. Explore Categories (2-column grid on phones, 4-column on tablets)
             item {
-                Box(
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    HomeSectionHeader(
+                        title = strings.exploreCategories,
+                        headingColor = headingColor,
+                        actionLabel = strings.seeAll,
+                        onAction = { showMoreCategoriesSheet = true }
+                    )
+
+                    val rows = remember(categoryTiles, categoryColumns) {
+                        categoryTiles.chunked(categoryColumns)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        rows.forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                rowItems.forEach { tile ->
+                                    CategoryGridCard(
+                                        tile = tile,
+                                        useDark = useDark,
+                                        headingColor = headingColor,
+                                        subtitleColor = subtitleColor,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            when (tile.actionType) {
+                                                "category" -> {
+                                                    selectedCategorySheet = CatalogCategories.byId(tile.categoryId)
+                                                }
+                                                "compare" -> onExploreAllCompare()
+                                                "more" -> showMoreCategoriesSheet = true
+                                            }
+                                        }
+                                    )
+                                }
+                                // Fill trailing slots evenly on tablet widths
+                                repeat(categoryColumns - rowItems.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Popular Tools
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    HomeSectionHeader(
+                        title = strings.popularTools,
+                        headingColor = headingColor,
+                        actionLabel = strings.seeAll,
+                        onAction = onExploreAllCalculators
+                    )
+                    if (isTablet) {
+                        val toolRows = remember(popularTools) { popularTools.chunked(4) }
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            toolRows.forEach { rowTools ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    rowTools.forEach { tool ->
+                                        PopularToolCard(
+                                            tool = tool,
+                                            useDark = useDark,
+                                            headingColor = headingColor,
+                                            subtitleColor = subtitleColor,
+                                            cardSurface = cardSurface,
+                                            cardBorder = cardBorder,
+                                            modifier = Modifier.weight(1f),
+                                            onClick = { onOpenCalculator(tool.id) }
+                                        )
+                                    }
+                                    repeat(4 - rowTools.size) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(popularTools, key = { it.id }) { tool ->
+                                PopularToolCard(
+                                    tool = tool,
+                                    useDark = useDark,
+                                    headingColor = headingColor,
+                                    subtitleColor = subtitleColor,
+                                    cardSurface = cardSurface,
+                                    cardBorder = cardBorder,
+                                    modifier = Modifier.width(154.dp),
+                                    onClick = { onOpenCalculator(tool.id) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. AI Assistant Card (Very light blue & purple gradient)
+            item {
+                val aiGradient = if (useDark) {
+                    Brush.linearGradient(
+                        colors = listOf(Color(0xFF132238), Color(0xFF1E1A3A))
+                    )
+                } else {
+                    Brush.linearGradient(
+                        colors = listOf(DecidelySoftSky, DecidelyLightPurple)
+                    )
+                }
+
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .clickable { onOpenGuides("all", "") }
-                        .testTag("home_guides_hero_card")
+                        .shadow(
+                            elevation = if (useDark) 0.dp else 10.dp,
+                            shape = RoundedCornerShape(24.dp),
+                            ambientColor = DecidelyRoyalBlue.copy(alpha = 0.08f),
+                            spotColor = Color(0xFF5B4BDB).copy(alpha = 0.08f)
+                        )
+                        .testTag("home_ask_ai_card"),
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(
+                        1.dp,
+                        if (useDark) Color(0xFF283A5C) else Color(0xFFDCE7F9)
+                    )
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_ai_assistant_bg),
-                        contentDescription = "Decision Guides & Official Portals banner",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(206.dp),
-                        contentScale = ContentScale.Crop
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(206.dp)
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(
-                                        Color(0xFF07132D).copy(alpha = 0.92f),
-                                        Color(0xFF0B2559).copy(alpha = 0.72f),
-                                        Color.Transparent
-                                    )
-                                )
-                            )
-                    )
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .background(aiGradient)
                             .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.MenuBook,
-                                contentDescription = null,
-                                tint = Color(0xFF2DD4BF),
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "ALL 9 CATEGORIES • VERIFIED PORTALS",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF2DD4BF)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (useDark) Color(0xFF1D3557) else Color.White),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AutoAwesome,
+                                    contentDescription = strings.askAiHeading,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = strings.askAiHeading,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = headingColor
+                                )
+                                Text(
+                                    text = strings.askAiDesc,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = subtitleColor
+                                )
+                            }
                         }
-                        Text(
-                            text = strings.guidesHeroTitle,
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = Color.White
-                        )
-                        Text(
-                            text = strings.guidesHeroSubtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFCBD5E1),
-                            maxLines = 2,
-                            modifier = Modifier.fillMaxWidth(0.78f)
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Button(
-                            onClick = { onOpenGuides("all", "") },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF2DD4BF),
-                                contentColor = Color(0xFF042F2E)
-                            ),
-                            modifier = Modifier.testTag("home_open_guides_button")
-                        ) {
-                            Text(strings.guidesHeroButton, style = MaterialTheme.typography.labelLarge)
-                            Spacer(Modifier.width(6.dp))
-                            Icon(
-                                Icons.AutoMirrored.Outlined.ArrowForward,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-            }
 
-            // Quick Guide & Calculator shortcut chips
-            item {
-                val quickLinks = remember {
-                    listOf(
-                        Triple("Inverter AC Guide", "products", "Inverter"),
-                        Triple("PM Surya Ghar", "solar", "Surya Ghar"),
-                        Triple("Inflation Calc", "calc", "inflation"),
-                        Triple("Cash vs EMI", "calc", "cash_vs_emi"),
-                        Triple("UGC / NIRF / SWAYAM", "education", "UGC"),
-                        Triple("Udyam & GST", "business", "GST")
-                    )
-                }
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(quickLinks) { (label, kind, target) ->
-                        Surface(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .clickable {
-                                    if (kind == "calc") onOpenCalculator(target)
-                                    else onOpenGuides(kind, target)
-                                },
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Popular Comparisons
-            item {
-                SectionHeader(
-                    title = strings.popularComparisons,
-                    actionLabel = strings.seeAll,
-                    onAction = onExploreAllCompare
-                )
-                Spacer(Modifier.height(10.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(CatalogRepository.popular(), key = { it.id }) { tmpl ->
-                        ComparisonPreviewCard(
-                            template = tmpl,
-                            badge = "",
-                            onClick = { onOpenComparison(tmpl.id) }
-                        )
-                    }
-                }
-            }
-
-            // Explore All 9 Categories
-            item {
-                SectionHeader(title = "${strings.exploreCategories} (9)")
-                Spacer(Modifier.height(10.dp))
-                val chunked = remember { CatalogCategories.all.chunked(3) }
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    chunked.forEach { rowCats ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            rowCats.forEach { cat ->
+                            OutlinedTextField(
+                                value = aiPromptText,
+                                onValueChange = { aiPromptText = it },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("home_ask_ai_input"),
+                                placeholder = {
+                                    Text(
+                                        text = strings.askAiPlaceholder,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = subtitleColor.copy(alpha = 0.8f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                keyboardActions = KeyboardActions(
+                                    onSend = {
+                                        val q = aiPromptText.trim()
+                                        if (q.isNotEmpty()) {
+                                            keyboardController?.hide()
+                                            aiPromptText = ""
+                                            onAskAi(q)
+                                        }
+                                    }
+                                ),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = if (useDark) Color(0xFF0E1726) else Color.White,
+                                    unfocusedContainerColor = if (useDark) Color(0xFF0E1726) else Color.White,
+                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                    unfocusedBorderColor = if (useDark) Color(0xFF283A5C) else Color(0xFFDDE6F5)
+                                )
+                            )
+                            Surface(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(52.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable {
+                                        val q = aiPromptText.trim()
+                                        keyboardController?.hide()
+                                        if (q.isNotEmpty()) {
+                                            aiPromptText = ""
+                                            onAskAi(q)
+                                        } else {
+                                            onAskAi("")
+                                        }
+                                    }
+                                    .testTag("home_ask_ai_send"),
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.primary
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                                        contentDescription = "Ask AI",
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Minimal Recent Activity strip (only shown when user has real history)
+            if (historyEntries.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        HomeSectionHeader(
+                            title = strings.recentlyViewed,
+                            headingColor = headingColor,
+                            actionLabel = strings.seeAll,
+                            onAction = onOpenHistory
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            historyEntries.take(2).forEach { entry ->
                                 Surface(
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .fillMaxWidth()
                                         .clip(RoundedCornerShape(16.dp))
-                                        .clickable { selectedCategorySheet = cat }
-                                        .testTag("category_card_${cat.id}"),
+                                        .clickable {
+                                            when (entry.entryType) {
+                                                "COMPARISON" -> onOpenComparison(entry.detailKey ?: "ac_vs_cooler")
+                                                "CALCULATOR" -> onOpenCalculator(entry.detailKey ?: "emi")
+                                                else -> onOpenGuides(entry.categoryId.ifBlank { "all" }, "")
+                                            }
+                                        },
                                     shape = RoundedCornerShape(16.dp),
-                                    color = MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                    color = cardSurface,
+                                    border = BorderStroke(1.dp, cardBorder)
                                 ) {
-                                    Column(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    Row(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(36.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(MaterialTheme.colorScheme.primaryContainer),
+                                                .size(38.dp)
+                                                .clip(RoundedCornerShape(11.dp))
+                                                .background(if (useDark) Color(0xFF15243A) else DecidelySoftSky),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
-                                                imageVector = categoryIcon(cat.id),
-                                                contentDescription = cat.titleFor(language),
-                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.size(20.dp)
+                                                imageVector = when (entry.entryType) {
+                                                    "CALCULATOR" -> Icons.Outlined.Calculate
+                                                    "AI_DECISION" -> Icons.Outlined.AutoAwesome
+                                                    else -> Icons.Outlined.History
+                                                },
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(19.dp)
                                             )
                                         }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = entry.title,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = headingColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = entry.summary,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = subtitleColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Icon(
+                                            Icons.AutoMirrored.Outlined.ArrowForward,
+                                            contentDescription = "Open item",
+                                            tint = subtitleColor,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item { Spacer(Modifier.height(10.dp)) }
+        }
+    }
+
+    // All 9 Categories Sheet ("More Categories")
+    if (showMoreCategoriesSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showMoreCategoriesSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = cardSurface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "${strings.exploreCategories} (${CatalogCategories.all.size})",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = headingColor
+                )
+                CatalogCategories.all.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        pair.forEach { cat ->
+                            val bg = when (cat.id) {
+                                "money", "business" -> if (useDark) Color(0xFF122820) else DecidelySoftGreen
+                                "technology", "education" -> if (useDark) Color(0xFF1F1B38) else DecidelyLightPurple
+                                else -> if (useDark) Color(0xFF15243A) else DecidelySoftSky
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable {
+                                        showMoreCategoriesSheet = false
+                                        selectedCategorySheet = cat
+                                    },
+                                shape = RoundedCornerShape(16.dp),
+                                color = bg
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (useDark) Color(0xFF0E1726) else Color.White),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            categoryIcon(cat.id),
+                                            contentDescription = cat.titleFor(language),
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = cat.titleFor(language),
                                             style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.onSurface,
+                                            color = headingColor,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "${cat.subtopics.size} tools",
+                                            text = "${cat.subtopics.size} topics",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = subtitleColor
                                         )
                                     }
                                 }
                             }
                         }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
-            }
-
-            // Personal Savings Tools (Calculators)
-            item {
-                SectionHeader(
-                    title = strings.personalSavingsTools,
-                    actionLabel = strings.seeAll,
-                    onAction = onExploreAllCalculators
-                )
-                Spacer(Modifier.height(10.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(CalculatorCatalog.all.take(6), key = { it.id }) { calc ->
-                        Surface(
-                            modifier = Modifier
-                                .width(156.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable { onOpenCalculator(calc.id) }
-                                .testTag("quick_calc_${calc.id}"),
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Text(
-                                        text = calc.shortCode,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                                Text(
-                                    text = strings.calculatorTitles[calc.id] ?: calc.id,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = strings.calculatorDescs[calc.id] ?: "",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Trending Comparisons
-            item {
-                SectionHeader(title = strings.trendingComparisons)
-                Spacer(Modifier.height(10.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CatalogRepository.trending().forEach { tmpl ->
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable { onOpenComparison(tmpl.id) },
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.tertiaryContainer),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.TrendingUp,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onTertiaryContainer
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(tmpl.title, style = MaterialTheme.typography.titleSmall)
-                                    Text(
-                                        tmpl.subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Icon(
-                                    Icons.AutoMirrored.Outlined.ArrowForward,
-                                    contentDescription = "Open comparison",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Recently Viewed from Cloud History
-            item {
-                SectionHeader(title = strings.recentlyViewed)
-                Spacer(Modifier.height(10.dp))
-                if (historyEntries.isEmpty()) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            showMoreCategoriesSheet = false
+                            onExploreAllCompare()
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
                     ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(
-                                Icons.Outlined.History,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "Decisions you save will appear here synced across devices.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(strings.compareNow, maxLines = 1)
                     }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        historyEntries.take(3).forEach { entry ->
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable {
-                                        when (entry.entryType) {
-                                            "COMPARISON" -> onOpenComparison(entry.detailKey ?: "ac_vs_cooler")
-                                            "CALCULATOR" -> onOpenCalculator(entry.detailKey ?: "emi")
-                                            else -> onOpenGuides(entry.categoryId.ifBlank { "all" }, "")
-                                        }
-                                    },
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = when (entry.entryType) {
-                                            "CALCULATOR" -> Icons.Outlined.Calculate
-                                            "AI_DECISION" -> Icons.Outlined.MenuBook
-                                            else -> Icons.Outlined.CompareArrows
-                                        },
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(entry.title, style = MaterialTheme.typography.titleSmall)
-                                        Text(
-                                            entry.summary,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                    Button(
+                        onClick = {
+                            showMoreCategoriesSheet = false
+                            onExploreAllCalculators()
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (useDark) Color(0xFF15243A) else DecidelySoftSky,
+                            contentColor = MaterialTheme.colorScheme.primary
+                        )
+                    ) {
+                        Text(strings.popularTools, maxLines = 1)
                     }
                 }
             }
-
-            // Recommended Decisions
-            item {
-                SectionHeader(title = strings.recommendedDecisions)
-                Spacer(Modifier.height(10.dp))
-                val recs = remember {
-                    listOf(
-                        Triple("Solar 3 kW Payback", "Calculate roof size, subsidy & payback years", "solar"),
-                        Triple("Rent vs Buy Flat", "Weigh flexibility & SIP equity vs EMI", "rent_vs_buy_home"),
-                        Triple("Cash vs 12-Month EMI", "Check true interest cost before financing", "cash_vs_emi")
-                    )
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    recs.forEach { (title, desc, key) ->
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable {
-                                    if (key == "solar") onOpenCalculator("solar")
-                                    else onOpenComparison(key)
-                                },
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onBackground
-                                    )
-                                    Text(
-                                        desc,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Icon(
-                                    Icons.AutoMirrored.Outlined.ArrowForward,
-                                    contentDescription = "Open recommendation",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            item { Spacer(Modifier.height(8.dp)) }
         }
     }
 
-    // Category subtopics bottom sheet
+    // Category subtopics bottom sheet (preserves all existing direct calculator & guide routing)
     selectedCategorySheet?.let { cat ->
         ModalBottomSheet(
             onDismissRequest = { selectedCategorySheet = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = cardSurface
         ) {
             Column(
                 modifier = Modifier
@@ -786,28 +1064,31 @@ fun HomeScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer),
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (useDark) Color(0xFF15243A) else DecidelySoftSky),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             categoryIcon(cat.id),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                     Column {
-                        Text(cat.titleFor(language), style = MaterialTheme.typography.headlineSmall)
+                        Text(
+                            cat.titleFor(language),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = headingColor
+                        )
                         Text(
                             "${cat.subtopics.size} decision areas",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = subtitleColor
                         )
                     }
                 }
 
-                // Subtopics list (routes directly to manual Guide / Calculator / Comparison—never AI)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     cat.subtopics.forEach { topic ->
                         Surface(
@@ -837,14 +1118,14 @@ fun HomeScreen(
                                     }
                                 },
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                            color = if (useDark) Color(0xFF152033) else DecidelySoftSlate
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(topic, style = MaterialTheme.typography.bodyMedium)
+                                Text(topic, style = MaterialTheme.typography.bodyMedium, color = headingColor)
                                 Icon(
                                     Icons.Outlined.MenuBook,
                                     contentDescription = "Open guide",
@@ -860,7 +1141,7 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp, bottom = 20.dp),
+                        .padding(top = 4.dp, bottom = 22.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Button(
@@ -869,7 +1150,7 @@ fun HomeScreen(
                             onOpenGuides(cat.id, "")
                         },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(14.dp)
                     ) {
                         Text(strings.openGuide, maxLines = 1)
                     }
@@ -880,10 +1161,10 @@ fun HomeScreen(
                                 onOpenComparison(catTemplates.first().id)
                             },
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.secondary,
-                                contentColor = MaterialTheme.colorScheme.onSecondary
+                                containerColor = if (useDark) Color(0xFF15243A) else DecidelySoftSky,
+                                contentColor = MaterialTheme.colorScheme.primary
                             )
                         ) {
                             Text(strings.compareNow, maxLines = 1)
@@ -895,10 +1176,10 @@ fun HomeScreen(
                                 onOpenCalculator(cat.defaultCalculatorId)
                             },
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.secondary,
-                                contentColor = MaterialTheme.colorScheme.onSecondary
+                                containerColor = if (useDark) Color(0xFF15243A) else DecidelySoftSky,
+                                contentColor = MaterialTheme.colorScheme.primary
                             )
                         ) {
                             Text("Calculator", maxLines = 1)
@@ -911,8 +1192,9 @@ fun HomeScreen(
 }
 
 @Composable
-private fun SectionHeader(
+private fun HomeSectionHeader(
     title: String,
+    headingColor: Color,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
@@ -924,84 +1206,200 @@ private fun SectionHeader(
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onBackground
+            fontWeight = FontWeight.Bold,
+            color = headingColor
         )
         if (actionLabel != null && onAction != null) {
             TextButton(onClick = onAction) {
-                Text(actionLabel, style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = actionLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }
 }
 
 @Composable
-private fun ComparisonPreviewCard(
-    template: ComparisonTemplate,
-    badge: String,
+private fun CategoryGridCard(
+    tile: HomeCategoryTile,
+    useDark: Boolean,
+    headingColor: Color,
+    subtitleColor: Color,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val priceRange = remember(template) {
-        val min = template.options.minOf { it.priceInr }
-        val max = template.options.maxOf { it.priceInr }
-        "${InrFormatter.formatCompact(min)} – ${InrFormatter.formatCompact(max)}"
-    }
     Surface(
-        modifier = Modifier
-            .width(248.dp)
-            .clip(RoundedCornerShape(18.dp))
+        modifier = modifier
+            .heightIn(min = 128.dp)
+            .shadow(
+                elevation = if (useDark) 0.dp else 6.dp,
+                shape = RoundedCornerShape(20.dp),
+                ambientColor = tile.iconTint.copy(alpha = 0.08f),
+                spotColor = tile.iconTint.copy(alpha = 0.09f)
+            )
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
-            .testTag("popular_cmp_${template.id}"),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            .testTag("category_card_${tile.id}"),
+        shape = RoundedCornerShape(20.dp),
+        color = tile.lightBg,
+        border = BorderStroke(
+            1.dp,
+            if (useDark) Color(0xFF23324A) else Color.White.copy(alpha = 0.9f)
+        )
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(if (useDark) Color(0xFF0E1726) else Color.White),
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = categoryIcon(template.categoryId),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    imageVector = tile.icon,
+                    contentDescription = tile.title,
+                    tint = tile.iconTint,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = tile.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = headingColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = tile.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = subtitleColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PopularToolCard(
+    tool: PopularToolTile,
+    useDark: Boolean,
+    headingColor: Color,
+    subtitleColor: Color,
+    cardSurface: Color,
+    cardBorder: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = modifier
+            .shadow(
+                elevation = if (useDark) 0.dp else 5.dp,
+                shape = RoundedCornerShape(18.dp),
+                ambientColor = DecidelyRoyalBlue.copy(alpha = 0.06f),
+                spotColor = DecidelyRoyalBlue.copy(alpha = 0.08f)
+            )
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .testTag("quick_calc_${tool.id}"),
+        shape = RoundedCornerShape(18.dp),
+        color = cardSurface,
+        border = BorderStroke(1.dp, cardBorder)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(tool.lightBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = tool.icon,
+                    contentDescription = tool.title,
+                    tint = tool.iconTint,
                     modifier = Modifier.size(20.dp)
                 )
-                if (badge.isNotBlank()) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
-                        Text(
-                            text = badge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                }
             }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = tool.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = headingColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = tool.subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = subtitleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchResultRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(20.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = template.title,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = "${template.options.size} options • $priceRange",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = template.options.joinToString(" vs ") { it.name.substringBefore(" (") },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
+        Icon(
+            Icons.AutoMirrored.Outlined.ArrowForward,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }

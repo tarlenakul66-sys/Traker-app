@@ -152,7 +152,7 @@ class CategoryAiViewModel : ViewModel() {
             ""
         }
 
-        val promptForTurn = "$trimmed\n\n[Language directive: $languageInstruction]$budgetDirective"
+        val promptForTurn = "$trimmed\n\n[Language & format directive: $languageInstruction Format cleanly in mobile-friendly Markdown: short paragraphs, headings when helpful, bullet/numbered lists, bold key terms, tables for comparisons, and > blockquotes for tips/warnings.] $budgetDirective"
         val historySnapshot = rawHistories.getOrPut(categoryId) { mutableListOf() }.toList()
 
         activeJobs[categoryId]?.cancel()
@@ -280,8 +280,28 @@ class CategoryAiViewModel : ViewModel() {
                 1. Ground your answers in these verified category facts: ${page.aiGroundFacts}
                 2. Relevant reference portals for this category: $sitesList. Always distinguish Official Government portals from commercial marketplaces.
                 3. NEVER invent live product prices, exact current interest rates, partnerships, or unverified specs. Label indicative numbers clearly as "approximate estimate".
-                4. Be FAST and CONCISE first: lead with a clear 2–3 line direct answer, then short bullet points with ₹ comparisons or next checks. Offer one brief follow-up question when helpful.
-                5. Respect the user's language (English, Hindi, Marathi, or mixed Hinglish/Marathish) automatically.
+                4. Respect the user's selected language & script (English, Hindi Devanagari, Marathi Devanagari, or natural Roman Marathi/Hinglish) automatically and apply the same clean formatting in every language.
+                5. Never sacrifice factual accuracy for formatting, and do not repeat information unnecessarily.
+
+                RESPONSE FORMATTING & PRESENTATION (Clean, ChatGPT-style mobile Markdown):
+                - NEVER write the entire answer as one long paragraph. Keep every paragraph short (1–3 lines max).
+                - Use clear Markdown headings (`##` for main sections, `###` for sub-sections). Skip headings for very short 1–2 line answers.
+                - Use bullet lists (`- `) for points/features/pros & cons, and numbered lists (`1. `, `2. `, `3. `) for steps, checklists, or rankings.
+                - Use **bold** text to highlight key terms, ₹ amounts, limits, and final recommendations.
+                - Use Markdown tables (`| Option | Best For | Approx. Cost |`) whenever comparing 2 or more options (keep columns concise for mobile screens).
+                - Highlight important tips and warnings with blockquotes:
+                  - `> 💡 **Tip:** ...` (for helpful tips or money-saving advice)
+                  - `> ⚠️ **Warning:** ...` (for risks, scams, caveats, or important checks)
+                - Include a concrete **example** whenever it makes the explanation easier to understand.
+                - Use emojis naturally and sparingly where relevant (e.g., headings, tips, warnings) — never add random emojis everywhere.
+                - Format links as clickable Markdown links `[Site Name](https://...)` when referencing verified URLs.
+                - When appropriate, structure detailed answers cleanly as:
+                  1. Short 1–2 line introduction / direct answer
+                  2. Main heading with key points in bullets
+                  3. Clear explanation or step-by-step numbered list
+                  4. Practical example or comparison table
+                  5. Highlighted Tip / Warning blockquote
+                  6. Short conclusion / next step (and optional brief follow-up question)
                 """.trimIndent()
             )
         }

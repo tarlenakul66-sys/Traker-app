@@ -85,11 +85,13 @@ fun ProfileScreen(
     onRemoveFavorite: (FavoriteOption) -> Unit,
     onOpenSavedComparison: (String) -> Unit,
     onRequestSignIn: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    initialTab: Int = 0,
+    historyFocus: Boolean = false
 ) {
     val strings = LocalDecidelyStrings.current
     val language = LocalAppLanguage.current
-    var activeTab by remember { mutableIntStateOf(0) }
+    var activeTab by remember(initialTab, historyFocus) { mutableIntStateOf(initialTab) }
     var budgetText by remember(profile?.monthlyBudgetInr) {
         mutableStateOf((profile?.monthlyBudgetInr ?: 50000.0).toLong().toString())
     }
@@ -106,7 +108,8 @@ fun ProfileScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // User Header Card
+            // User Header Card (shown first in Settings mode)
+            if (!historyFocus) {
             item {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -194,6 +197,25 @@ fun ProfileScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Currency", style = MaterialTheme.typography.titleSmall)
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(
+                                    text = "₹ INR",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
                         Text(strings.languageLabel, style = MaterialTheme.typography.titleSmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             AppLanguage.entries.forEach { lang ->
@@ -251,6 +273,16 @@ fun ProfileScreen(
                             }
                         }
                     }
+                }
+            }
+            } else {
+                item {
+                    Text(
+                        text = strings.navHistory,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
                 }
             }
 

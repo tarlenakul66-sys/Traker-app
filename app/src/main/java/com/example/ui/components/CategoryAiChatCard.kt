@@ -26,6 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Mic
@@ -43,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,10 +53,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import androidx.core.content.ContextCompat
 import com.example.data.category.CategoryPageContent
 import com.example.model.ChatMessage
@@ -273,25 +279,42 @@ fun CategoryAiChatCard(
                 }
             }
 
-            // Streaming Response Bubble
+            // Streaming Response Bubble (rendered live with Markdown)
             AnimatedVisibility(visible = chatState.streamingText.isNotEmpty()) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(
+                        topStart = 18.dp,
+                        topEnd = 18.dp,
+                        bottomStart = 4.dp,
+                        bottomEnd = 18.dp
+                    ),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)
+                    ),
+                    modifier = Modifier.fillMaxWidth(0.96f)
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        MarkdownContent(
                             text = chatState.streamingText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            textColor = MaterialTheme.colorScheme.onSurface
                         )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "Streaming...",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(12.dp),
+                                strokeWidth = 1.6.dp
+                            )
+                            Text(
+                                text = "Writing...",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
             }
@@ -425,6 +448,7 @@ fun CategoryAiChatCard(
     }
 }
 
+@Suppress("DEPRECATION")
 @Composable
 private fun CategoryChatBubble(
     msg: ChatMessage,
@@ -432,37 +456,70 @@ private fun CategoryChatBubble(
     onToggleSpeak: () -> Unit,
     onRetry: (() -> Unit)?
 ) {
+    val clipboard = LocalClipboardManager.current
+    var copied by remember(msg.id) { mutableStateOf(false) }
+
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1800)
+            copied = false
+        }
+    }
+
+    val isFormattedAi = !msg.isUser && !msg.isError
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (msg.isUser) Arrangement.End else Arrangement.Start
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth(0.92f),
+            modifier = Modifier.fillMaxWidth(if (isFormattedAi) 0.96f else 0.88f),
             shape = RoundedCornerShape(
-                topStart = 16.dp,
-                topEnd = 16.dp,
-                bottomStart = if (msg.isUser) 16.dp else 4.dp,
-                bottomEnd = if (msg.isUser) 4.dp else 16.dp
+                topStart = 18.dp,
+                topEnd = 18.dp,
+                bottomStart = if (msg.isUser) 18.dp else 4.dp,
+                bottomEnd = if (msg.isUser) 4.dp else 18.dp
             ),
             color = when {
                 msg.isError -> MaterialTheme.colorScheme.errorContainer
                 msg.isUser -> MaterialTheme.colorScheme.primary
-                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
-            }
+                else -> MaterialTheme.colorScheme.surface
+            },
+            border = if (isFormattedAi) {
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f))
+            } else {
+                null
+            },
+            tonalElevation = if (isFormattedAi) 1.dp else 0.dp
         ) {
             Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                modifier = Modifier.padding(
+                    horizontal = if (isFormattedAi) 14.dp else 12.dp,
+                    vertical = if (isFormattedAi) 12.dp else 10.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = msg.text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = when {
-                        msg.isError -> MaterialTheme.colorScheme.onErrorContainer
-                        msg.isUser -> MaterialTheme.colorScheme.onPrimary
-                        else -> MaterialTheme.colorScheme.onSurface
-                    }
-                )
+                if (isFormattedAi) {
+                    MarkdownContent(
+                        text = msg.text,
+                        textColor = MaterialTheme.colorScheme.onSurface
+                    )
+                } else {
+                    Text(
+                        text = msg.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (msg.isError) MaterialTheme.colorScheme.onErrorContainer
+                        else MaterialTheme.colorScheme.onPrimary
+                    )
+                }
+
+                if (isFormattedAi) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        thickness = 0.5.dp
+                    )
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -471,11 +528,25 @@ private fun CategoryChatBubble(
                     Text(
                         text = msg.timestampLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (msg.isUser) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.75f)
+                        color = if (msg.isUser) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f)
                         else MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (!msg.isUser && !msg.isError) {
+                    if (isFormattedAi) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(msg.text))
+                                    copied = true
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+                                    contentDescription = if (copied) "Copied" else "Copy response",
+                                    tint = if (copied) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                             IconButton(onClick = onToggleSpeak) {
                                 Icon(
                                     imageVector = if (isSpeakingThis) Icons.Outlined.StopCircle

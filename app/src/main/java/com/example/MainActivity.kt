@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -19,26 +20,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.outlined.Calculate
-import androidx.compose.material.icons.outlined.CompareArrows
-import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -71,6 +74,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.DecidelyRepository
 import com.example.data.category.CategoryPagesCatalog
 import com.example.firebase.configureAppCheck
+import com.example.firebase.persistDebugTokenIfPresent
 import com.example.firebase.signOutUser
 import com.example.i18n.LocalAppLanguage
 import com.example.i18n.LocalDecidelyStrings
@@ -80,13 +84,15 @@ import com.example.model.HistoryEntryType
 import com.example.model.PriorityFocus
 import com.example.model.ThemeMode
 import com.example.ui.components.DecidelyBrandMark
-import com.example.ui.components.InlineLanguageBar
+import com.example.ui.components.LanguageSwitcherPill
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CalculatorsScreen
 import com.example.ui.screens.CompareScreen
 import com.example.ui.screens.GuidesScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ProfileScreen
+import com.example.ui.theme.DecidelyRoyalBlue
+import com.example.ui.theme.DecidelySoftSky
 import com.example.ui.theme.DecidelyTheme
 import com.example.ui.theme.LiveThemeBackdrop
 import com.example.ui.theme.LiveThemes
@@ -104,11 +110,19 @@ enum class DecidelyTab(
     val unselectedIcon: ImageVector
 ) {
     HOME("home", Icons.Filled.Home, Icons.Outlined.Home),
-    COMPARE("compare", Icons.Filled.CompareArrows, Icons.Outlined.CompareArrows),
-    CALCULATORS("calculators", Icons.Filled.Calculate, Icons.Outlined.Calculate),
-    GUIDES("guides", Icons.Filled.MenuBook, Icons.Outlined.MenuBook),
-    PROFILE("profile", Icons.Filled.Person, Icons.Outlined.Person)
+    GUIDES("guides", Icons.Filled.GridView, Icons.Outlined.GridView),
+    HISTORY("history", Icons.Filled.History, Icons.Outlined.History),
+    PROFILE("profile", Icons.Filled.Settings, Icons.Outlined.Settings),
+    COMPARE("compare", Icons.Filled.CompareArrows, Icons.Filled.CompareArrows),
+    CALCULATORS("calculators", Icons.Filled.Calculate, Icons.Filled.Calculate)
 }
+
+private val PRIMARY_NAV_TABS = listOf(
+    DecidelyTab.HOME,
+    DecidelyTab.GUIDES,
+    DecidelyTab.HISTORY,
+    DecidelyTab.PROFILE
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -121,6 +135,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             DecidelyRoot()
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        persistDebugTokenIfPresent(this, intent)
     }
 }
 
@@ -292,6 +312,7 @@ private fun DecidelyAppShell(
     var selectedCalculatorId by remember { mutableStateOf("emi") }
     var selectedGuideCategoryId by remember { mutableStateOf("all") }
     var selectedGuideQuery by remember { mutableStateOf("") }
+    var pendingAiPrompt by remember { mutableStateOf("") }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
@@ -335,10 +356,11 @@ private fun DecidelyAppShell(
 
                 val tabLabels = mapOf(
                     DecidelyTab.HOME to localizedStrings.navHome,
+                    DecidelyTab.GUIDES to localizedStrings.navCategories,
+                    DecidelyTab.HISTORY to localizedStrings.navHistory,
+                    DecidelyTab.PROFILE to localizedStrings.navSettings,
                     DecidelyTab.COMPARE to localizedStrings.navCompare,
-                    DecidelyTab.CALCULATORS to localizedStrings.navCalculators,
-                    DecidelyTab.GUIDES to localizedStrings.navGuides,
-                    DecidelyTab.PROFILE to localizedStrings.navProfile
+                    DecidelyTab.CALCULATORS to localizedStrings.navCalculators
                 )
 
                 val contentBlock: @Composable (Modifier) -> Unit = { mod ->
@@ -368,6 +390,17 @@ private fun DecidelyAppShell(
                                     selectedGuideQuery = query
                                     currentTab = DecidelyTab.GUIDES
                                 },
+                                onAskAi = { question ->
+                                    val trimmed = question.trim()
+                                    val matchedCat = if (trimmed.isNotEmpty()) {
+                                        CategoryPagesCatalog.searchMatchingCategoryIds(trimmed).firstOrNull()?.categoryId
+                                    } else null
+                                    selectedGuideCategoryId = matchedCat ?: "products"
+                                    selectedGuideQuery = ""
+                                    pendingAiPrompt = trimmed.ifEmpty { "__OPEN_AI__" }
+                                    currentTab = DecidelyTab.GUIDES
+                                },
+                                onOpenHistory = { currentTab = DecidelyTab.HISTORY },
                                 onExploreAllCompare = { currentTab = DecidelyTab.COMPARE },
                                 onExploreAllCalculators = { currentTab = DecidelyTab.CALCULATORS }
                             )
@@ -433,7 +466,46 @@ private fun DecidelyAppShell(
                                         budgetMaxInr = maxInr
                                     )
                                 },
-                                onAiClearChat = categoryAiVm::clearChat
+                                onAiClearChat = categoryAiVm::clearChat,
+                                pendingAiPrompt = pendingAiPrompt,
+                                onAiPromptConsumed = { pendingAiPrompt = "" }
+                            )
+                            DecidelyTab.HISTORY -> ProfileScreen(
+                                isGuestMode = effectiveGuestMode,
+                                displayName = displayName,
+                                email = email,
+                                photoUrl = photoUrl,
+                                profile = profile,
+                                savedComparisons = savedList,
+                                historyEntries = historyList,
+                                favorites = favoritesList,
+                                currentTheme = themeMode,
+                                onSelectLanguage = mainVm::setLanguage,
+                                onSelectTheme = mainVm::setThemeMode,
+                                onUpdateBudget = mainVm::updateMonthlyBudget,
+                                onUpdatePriority = mainVm::updateDefaultPriority,
+                                onDeleteSaved = mainVm::deleteSavedComparison,
+                                onDeleteHistory = mainVm::deleteHistoryEntry,
+                                onRemoveFavorite = { fav ->
+                                    mainVm.toggleFavorite(
+                                        optionKey = fav.optionKey,
+                                        name = fav.name,
+                                        categoryId = fav.categoryId,
+                                        priceInr = fav.priceInr,
+                                        sourceLabel = fav.sourceLabel,
+                                        existingFavId = fav.id
+                                    )
+                                },
+                                onOpenSavedComparison = { tmplId ->
+                                    selectedTemplateId = tmplId
+                                    currentTab = DecidelyTab.COMPARE
+                                },
+                                onRequestSignIn = onRequestSignIn,
+                                onSignOut = {
+                                    signOutUser(credentialManager, scope)
+                                },
+                                initialTab = 1,
+                                historyFocus = true
                             )
                             DecidelyTab.PROFILE -> ProfileScreen(
                                 isGuestMode = effectiveGuestMode,
@@ -468,7 +540,9 @@ private fun DecidelyAppShell(
                                 onRequestSignIn = onRequestSignIn,
                                 onSignOut = {
                                     signOutUser(credentialManager, scope)
-                                }
+                                },
+                                initialTab = 0,
+                                historyFocus = false
                             )
                         }
                     }
@@ -483,81 +557,110 @@ private fun DecidelyAppShell(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .windowInsetsPadding(WindowInsets.statusBars),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = if (useDark) 0.65f else 0.72f)
+                            color = if (useDark) MaterialTheme.colorScheme.surface.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.96f)
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
+                            androidx.compose.foundation.layout.Column {
                                 Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.weight(1f)
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    DecidelyBrandMark(size = 28.dp)
-                                    Text(
-                                        text = localizedStrings.appName,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    InlineLanguageBar(
-                                        current = language,
-                                        onSelect = mainVm::setLanguage
-                                    )
-                                    IconButton(
-                                        onClick = {
-                                            val next = if (useDark) ThemeMode.LIGHT else ThemeMode.DARK
-                                            mainVm.setThemeMode(next)
-                                        },
-                                        modifier = Modifier.testTag("home_theme_toggle")
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                                        modifier = Modifier.weight(1f)
                                     ) {
-                                        Icon(
-                                            imageVector = if (useDark) Icons.Outlined.LightMode
-                                            else Icons.Outlined.DarkMode,
-                                            contentDescription = "Toggle theme",
-                                            tint = MaterialTheme.colorScheme.primary
+                                        DecidelyBrandMark(size = 30.dp)
+                                        Text(
+                                            text = localizedStrings.appName,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = if (useDark) Color(0xFF15243A) else DecidelySoftSky,
+                                            modifier = Modifier.testTag("top_currency_badge")
+                                        ) {
+                                            Text(
+                                                text = "₹ INR",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (useDark) Color(0xFF7CB2FF) else DecidelyRoyalBlue,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                maxLines = 1
+                                            )
+                                        }
+                                        LanguageSwitcherPill(
+                                            current = language,
+                                            onSelect = mainVm::setLanguage
+                                        )
+                                        IconButton(
+                                            onClick = { currentTab = DecidelyTab.PROFILE },
+                                            modifier = Modifier.testTag("top_settings_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Settings,
+                                                contentDescription = localizedStrings.navSettings,
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
                                 }
+                                HorizontalDivider(
+                                    color = if (useDark) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                    else Color(0xFFEEF2F8)
+                                )
                             }
                         }
                     },
                     bottomBar = {
                         if (!useRail) {
-                            NavigationBar(
-                                windowInsets = WindowInsets.navigationBars,
-                                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (useDark) 0.88f else 0.9f)
+                            Surface(
+                                color = if (useDark) MaterialTheme.colorScheme.surface else Color.White,
+                                shadowElevation = if (useDark) 0.dp else 8.dp
                             ) {
-                                DecidelyTab.entries.forEach { tab ->
-                                    val selected = currentTab == tab
-                                    NavigationBarItem(
-                                        selected = selected,
-                                        onClick = { currentTab = tab },
-                                        icon = {
-                                            Icon(
-                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                contentDescription = tabLabels[tab]
-                                            )
-                                        },
-                                        label = {
-                                            Text(
-                                                text = tabLabels[tab].orEmpty(),
-                                                maxLines = 1
-                                            )
-                                        },
-                                        modifier = Modifier.testTag("nav_${tab.route}")
-                                    )
+                                NavigationBar(
+                                    windowInsets = WindowInsets.navigationBars,
+                                    containerColor = if (useDark) MaterialTheme.colorScheme.surface else Color.White
+                                ) {
+                                    PRIMARY_NAV_TABS.forEach { tab ->
+                                        val selected = currentTab == tab
+                                        NavigationBarItem(
+                                            selected = selected,
+                                            onClick = { currentTab = tab },
+                                            icon = {
+                                                Icon(
+                                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                    contentDescription = tabLabels[tab]
+                                                )
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = tabLabels[tab].orEmpty(),
+                                                    maxLines = 1,
+                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                                )
+                                            },
+                                            colors = NavigationBarItemDefaults.colors(
+                                                selectedIconColor = if (useDark) Color(0xFF7CB2FF) else DecidelyRoyalBlue,
+                                                selectedTextColor = if (useDark) Color(0xFF7CB2FF) else DecidelyRoyalBlue,
+                                                indicatorColor = if (useDark) Color(0xFF15243A) else DecidelySoftSky,
+                                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                            ),
+                                            modifier = Modifier.testTag("nav_${tab.route}")
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -573,9 +676,9 @@ private fun DecidelyAppShell(
                                 modifier = Modifier
                                     .fillMaxHeight()
                                     .windowInsetsPadding(WindowInsets.navigationBars),
-                                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (useDark) 0.88f else 0.9f)
+                                containerColor = if (useDark) MaterialTheme.colorScheme.surface else Color.White
                             ) {
-                                DecidelyTab.entries.forEach { tab ->
+                                PRIMARY_NAV_TABS.forEach { tab ->
                                     val selected = currentTab == tab
                                     NavigationRailItem(
                                         selected = selected,
@@ -587,6 +690,13 @@ private fun DecidelyAppShell(
                                             )
                                         },
                                         label = { Text(tabLabels[tab].orEmpty(), maxLines = 1) },
+                                        colors = NavigationRailItemDefaults.colors(
+                                            selectedIconColor = if (useDark) Color(0xFF7CB2FF) else DecidelyRoyalBlue,
+                                            selectedTextColor = if (useDark) Color(0xFF7CB2FF) else DecidelyRoyalBlue,
+                                            indicatorColor = if (useDark) Color(0xFF15243A) else DecidelySoftSky,
+                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                        ),
                                         modifier = Modifier.testTag("nav_${tab.route}")
                                     )
                                 }

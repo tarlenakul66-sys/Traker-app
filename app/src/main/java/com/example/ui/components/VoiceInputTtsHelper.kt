@@ -204,11 +204,7 @@ class VoiceAssistantController(
         } else {
             detectLocaleForText(text)
         }
-        val cleanText = text
-            .replace("**", "")
-            .replace("*", "")
-            .replace("#", "")
-            .take(3500)
+        val cleanText = stripMarkdownForSpeech(text).take(3500)
         try {
             val langResult = tts?.setLanguage(locale)
             if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {

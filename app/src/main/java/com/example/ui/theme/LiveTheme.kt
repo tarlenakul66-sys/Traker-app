@@ -103,33 +103,33 @@ object LiveThemes {
     }
 
     private fun lightFor(key: String): LiveAccentPalette = when (key) {
-        // Home: Crisp Sky Blue & Fresh Mint
+        // Home: Clean White with Royal Blue, Soft Sky & ultra-subtle Light Purple accents
         "tab_home" -> light(
-            primary = 0xFF1D4ED8, primaryContainer = 0xFFDBEAFE, onPrimaryContainer = 0xFF1E3A8A,
-            secondary = 0xFF0D9488, secondaryContainer = 0xFFCCFBF1, onSecondaryContainer = 0xFF115E59,
-            bgTop = 0xFFEAF4FF, bgBottom = 0xFFF1FDF9,
-            orbA = 0xFFBFDBFE, orbB = 0xFF99F6E4, orbC = 0xFFE0E7FF
+            primary = 0xFF1557B0, primaryContainer = 0xFFEAF3FF, onPrimaryContainer = 0xFF17243A,
+            secondary = 0xFF1D7A4C, secondaryContainer = 0xFFEAF7EF, onSecondaryContainer = 0xFF14532D,
+            bgTop = 0xFFFFFFFF, bgBottom = 0xFFFBFCFF,
+            orbA = 0xFFEAF3FF, orbB = 0xFFF1EDFF, orbC = 0xFFEAF7EF
         )
-        // Compare: Vibrant Indigo & Soft Lavender
+        // Compare: Royal Blue & Light Purple
         "tab_compare" -> light(
-            primary = 0xFF4F46E5, primaryContainer = 0xFFE0E7FF, onPrimaryContainer = 0xFF312E81,
-            secondary = 0xFF9333EA, secondaryContainer = 0xFFF3E8FF, onSecondaryContainer = 0xFF581C87,
-            bgTop = 0xFFEEF0FF, bgBottom = 0xFFF9F1FF,
-            orbA = 0xFFC7D2FE, orbB = 0xFFE9D5FF, orbC = 0xFFBAE6FD
+            primary = 0xFF1557B0, primaryContainer = 0xFFEAF3FF, onPrimaryContainer = 0xFF17243A,
+            secondary = 0xFF5B4BDB, secondaryContainer = 0xFFF1EDFF, onSecondaryContainer = 0xFF2E2270,
+            bgTop = 0xFFFFFFFF, bgBottom = 0xFFF9FBFF,
+            orbA = 0xFFEAF3FF, orbB = 0xFFF1EDFF, orbC = 0xFFEAF7EF
         )
-        // Calculators: Fresh Emerald & Aqua
+        // Calculators: Soft Green & Royal Blue
         "tab_calculators" -> light(
-            primary = 0xFF059669, primaryContainer = 0xFFD1FAE5, onPrimaryContainer = 0xFF065F46,
-            secondary = 0xFF0284C7, secondaryContainer = 0xFFE0F2FE, onSecondaryContainer = 0xFF0C4A6E,
-            bgTop = 0xFFE7FBF2, bgBottom = 0xFFEAF8FF,
-            orbA = 0xFFA7F3D0, orbB = 0xFFBAE6FD, orbC = 0xFF99F6E4
+            primary = 0xFF1557B0, primaryContainer = 0xFFEAF3FF, onPrimaryContainer = 0xFF17243A,
+            secondary = 0xFF1D7A4C, secondaryContainer = 0xFFEAF7EF, onSecondaryContainer = 0xFF14532D,
+            bgTop = 0xFFFFFFFF, bgBottom = 0xFFF8FCF9,
+            orbA = 0xFFEAF7EF, orbB = 0xFFEAF3FF, orbC = 0xFFF1EDFF
         )
-        // Profile: Soft Rose & Periwinkle
-        "tab_profile" -> light(
-            primary = 0xFFBE185D, primaryContainer = 0xFFFCE7F3, onPrimaryContainer = 0xFF831843,
-            secondary = 0xFF4F46E5, secondaryContainer = 0xFFE0E7FF, onSecondaryContainer = 0xFF312E81,
-            bgTop = 0xFFFFEEF6, bgBottom = 0xFFEEF2FF,
-            orbA = 0xFFFBCFE8, orbB = 0xFFC7D2FE, orbC = 0xFFBAE6FD
+        // History / Settings: Clean White & Soft Sky
+        "tab_history", "tab_profile" -> light(
+            primary = 0xFF1557B0, primaryContainer = 0xFFEAF3FF, onPrimaryContainer = 0xFF17243A,
+            secondary = 0xFF5B4BDB, secondaryContainer = 0xFFF1EDFF, onSecondaryContainer = 0xFF2E2270,
+            bgTop = 0xFFFFFFFF, bgBottom = 0xFFF9FAFE,
+            orbA = 0xFFEAF3FF, orbB = 0xFFF1EDFF, orbC = 0xFFEAF7EF
         )
         // Category 1: Products — Bright Ocean Blue & Cyan
         "cat_products" -> light(
@@ -303,7 +303,7 @@ fun LiveThemeBackdrop(
         ),
         label = "live_phase"
     )
-    val orbAlpha = if (useDark) 0.24f else 0.55f
+    val orbAlpha = if (useDark) 0.22f else 0.28f
 
     Box(modifier = modifier.fillMaxSize()) {
         Canvas(modifier = Modifier.fillMaxSize()) {
